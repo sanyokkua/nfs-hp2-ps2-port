@@ -4,7 +4,7 @@ NFS Hot Pursuit 2 for Mac
 You need: an Apple Silicon Mac (M1 or newer) with macOS 15 or later, and your own disc image (.iso) of
 Need for Speed: Hot Pursuit 2 for the PlayStation 2, USA (SLUS-20362).
 
-1. Drag "NFS Hot Pursuit 2 Installer" to Applications and open it.
+1. Open "NFS Hot Pursuit 2 Installer" right here in this disk image. There is no need to copy it to Applications.
    The first time, macOS blocks it (it isn't signed by Apple): open System Settings > Privacy & Security,
    scroll down and click "Open Anyway" next to the installer, then confirm.
 2. If macOS asks for Apple's Command Line Tools, click Install. The installer waits and goes on by itself.
@@ -12,5 +12,8 @@ Need for Speed: Hot Pursuit 2 for the PlayStation 2, USA (SLUS-20362).
    ~/Library/Application Support/NFS Hot Pursuit 2, translates the game's program to C++ and compiles it on
    your Mac (a few minutes, once).
 4. "NFS Hot Pursuit 2" is put in Applications and opens. Play it from there from now on.
+
+The installer is not a launcher: the game runs without it. If you copied it somewhere, it is safe to delete. To update or
+remove the game later, open the installer from this disk image (or a newer one) again.
 
 This DMG holds no game code and no game data. Details, credits and the source: https://github.com/sanyokkua/nfs-hp2-ps2-port
