@@ -26,8 +26,7 @@ if(NOT GEN_SOURCES)
 endif()
 
 # The runtime files: one list with the players' build (src/mac/sources.txt, mac/build_game.sh). The headless build has no window,
-# renderer or sound of its own: it has the runtime (engine/recomp) alone, without native_vk, and
-# takes nfshp2-web's null backends.
+# renderer or sound of its own: src/mac/no_picture.cpp takes the frames.
 file(STRINGS src/mac/sources.txt HP2_SOURCES REGEX "^[^#]")
 set(RT_COMMON ${HP2_SOURCES})
 list(FILTER RT_COMMON INCLUDE REGEX "^(engine/recomp|engine/ps2|games/hp2/)")
@@ -46,8 +45,8 @@ target_compile_options(hp2_gen PRIVATE ${HP2_FLAGS})
 target_include_directories(hp2_gen PRIVATE ${HP2_INCLUDES})
 
 # ---- hp2_headless: no picture, sound pulled in real time and thrown away (tools/demo_check.sh) ----
-add_executable(hp2_headless ${RT_COMMON} ${MAC}/web/native_null.cpp
-               ${MAC}/web/host_native.cpp ${MAC}/headless_stubs.cpp $<TARGET_OBJECTS:hp2_gen>)
+add_executable(hp2_headless ${RT_COMMON}
+               ${MAC}/web/host_native.cpp ${MAC}/no_picture.cpp $<TARGET_OBJECTS:hp2_gen>)
 target_compile_options(hp2_headless PRIVATE ${HP2_FLAGS})
 target_include_directories(hp2_headless PRIVATE ${HP2_INCLUDES})
 
