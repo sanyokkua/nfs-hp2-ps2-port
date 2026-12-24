@@ -56,7 +56,7 @@ The Vulkan renderer before it: 21.8 and 12.
 
 | Setting | Result | Evidence |
 |---|---|---|
-| Debug Menu | works | the item is in the pause menu |
+| Debug Menu | works | the item is in the pause menu and its page opens. From the keyboard no key was found that leaves the page: F1 > Exit Game does |
 | Cars | works | "Cars Unlocked" 7/49 to 49/49 |
 | Cop Cars | works | the locked Corvette can be chosen; 5/5 |
 | Tracks | not seen | set as the game's own code would be; no locked track was found to compare |

@@ -79,8 +79,8 @@ to watch out for. **Exit Game** and **Close Menu** are at the bottom. Every chan
 
 ### Saving and quitting
 
-**Options > Save/Load** saves, loads and switches **Autosave** (with left and right). Autosave writes the save when you switch it on and
-after a finished event. The save is one file, `saves/save.dat` in your folder. To quit: **Exit** in the main menu, **Exit Game** in
+**Options > Save/Load** saves, loads and switches **Autosave** (with left and right). Autosave writes the save when you switch it on, and is the
+game's own save after events. The save is one file, `saves/save.dat` in your folder. To quit: **Exit** in the main menu, **Exit Game** in
 the settings menu (both ask first), **Cmd+Q**, or close the window; your progress is written first. **Cmd+Enter** or **Cmd+F**
 switches full screen.
 

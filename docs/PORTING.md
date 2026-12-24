@@ -40,8 +40,8 @@ sheet, then the demo check. One session read the code before, wrote the sheets a
 Before a save the game opens the save's folder for reading, by its bare name, to see that it is there; only on "no such entry" does it make
 one. The new memory card refused that open and also said that the folder existed, so every save from the Options, and Autosave, ended in
 "The game could not be saved" (the save written on quitting goes another way and worked). A folder now opens for reading
-(`engine/ps2/tests/library_test.cpp`). Checked in the game: Save on an empty card and over a save, Load, Autosave on and off, on after a
-restart, and after a finished event.
+(`engine/ps2/tests/library_test.cpp`). Checked in the game: Save on an empty card and over a save, Load, Autosave on and off, still on after a
+restart. Not checked: the save Autosave makes after a finished event (it goes through the same code).
 
 ## Races at the right speed, smoke and fire (0.3.0)
 - **Slow with much smoke and fire.** The first renderer's fragment shader did the GS's texture filter itself, in integers, up to 8 texel reads a pixel. In
@@ -59,6 +59,7 @@ restart, and after a finished event.
   off an even motion (`<trace>.shown`, the window system's times): at 60 about 3.3 ms before and 2.0 now, at 30 4.4 and 2.5; at 120
   6.2 and 1.4, with 72 and 116 pictures a second. The runs were on a Mac with other work, so take them as sizes, not as exact values.
 - **Tried and left out:** giving each picture a time to appear (`VK_GOOGLE_display_timing`): little gain for up to a refresh of delay.
+
 ## Pitfalls (each cost a run)
 - **Symlinked game folder:** `disc.cpp`'s `recursive_directory_iterator` doesn't follow a symlinked `NFSHP2`; use APFS clones
   (`cp -Rc`).
