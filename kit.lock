@@ -1,5 +1,5 @@
 {
- "kit_commit": "955162b8542e7d5578083425b3007aaee2a18c1b",
+ "kit_commit": "bf0af632740407edbd330de389ffe3c2258477fc",
  "layers": [
   "common",
   "vulkan"
@@ -44,7 +44,7 @@
   "installer/tests/LegacyTests.swift": ["100644", "b3df586998957b53a26d1eca463a5234580e7227"],
   "installer/tests/ManifestTests.swift": ["100644", "1bb08229b700e2b90e03e144177aa2bd555475d6"],
   "installer/tests/ModelTests.swift": ["100644", "02bd5a76f8b879d345b7f7d34665ee81dd99598b"],
-  "installer/tests/MultiGameTests.swift": ["100644", "2e479fb30b1d0d19dff4019703f9dcaccab9708e"],
+  "installer/tests/MultiGameTests.swift": ["100644", "ddb47831ddee2361e3f3518ec6cae15bb672dfb3"],
   "installer/tests/ProtocolTests.swift": ["100644", "70660776757678080cb3e7c6a99ae05f7ff654cf"],
   "installer/tests/RemoveTests.swift": ["100644", "d9492216a23d2e8b8865688392ea2d4a44bb5faf"],
   "installer/tests/ReviewFixTests.swift": ["100644", "4cf64c126bed902f0519c5f86a2dc7867f5d48ba"],

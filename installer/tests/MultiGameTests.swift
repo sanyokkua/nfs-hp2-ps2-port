@@ -64,7 +64,7 @@ struct MultiGameConfigTests {
         if let legacy = c.games.first?.legacyInstall {
             if legacy.marker.contains("/game/data/SLUS_") {     // a PS2 port: its saves were never inside game/
                 #expect(legacy.marker.hasPrefix("~/Library/Application Support/{title}/game/data/SLUS_"))
-                #expect(legacy.keep.isEmpty)
+                #expect(legacy.keep == nil)
             } else {
                 #expect(legacy.marker == "~/Library/Application Support/{title}/game/default.xbe")
                 #expect(legacy.keep == ["UDATA", "TDATA"])
