@@ -37,6 +37,8 @@ struct PcConfig {
     int draw_distance = 200;    // percent, 100..600: 100 is the PS2's (the menu: Original 100, Advanced 200, High 400, Maximum 600)
     char last_profile[32] = {}; // listed first on the profiles' screen
     int show_fps = 0;
+    int fps_corner = 0;         // 0 top left, 1 top right, 2 bottom left, 3 bottom right
+    int fps_size = 1;           // 0 small, 1 medium, 2 large
     int cheat_menu = 0;         // Extras, Cheat Menu: F8 in the menus opens the cheats' pages, and what is on there is on in the game
     unsigned char cheats[96] = {};      // by the entry of the game's table of codes (EasterEggs): 1 on
     int debug_menu = 0;         // Extras, DEBUG.not.pretty: the developers' Debug item shows in the pause menu (pcmenu.cpp)

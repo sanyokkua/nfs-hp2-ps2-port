@@ -1,5 +1,6 @@
 // The renderer, the Vulkan side: a picture of its own, blitted to the window through a swapchain (native.h). The picture's size has
 // nothing to do with the GS's: clip space is resolution-free.
+#include "../../src/mac/fps_meter.h"
 #include "native.h"
 #include "stall.h"
 #include <mutex>
@@ -457,7 +458,7 @@ static struct {
     std::vector<VkSemaphore> present_sems;  // per swapchain image: what its present waits on (one for all may still be in use by the last)
     VkBuffer fps_buf;
     void *fps_map;
-    int fps_shown, fps_frames, presented;
+    int fps_frames, presented;
     uint64_t fps_t0;
     // eTransferZBufferRect's rects of the last frame
     VkBuffer depth_rb;
@@ -3412,7 +3413,6 @@ static void make_swapchain(int w, int h)
                 count, (int)mode, (unsigned)ci.compositeAlpha, (unsigned)caps.supportedCompositeAlpha, (unsigned)ci.preTransform, g.frame);
 }
 
-// the FPS counter: 5 x 7 digits, drawn as pixels straight on the window's image
 // ---- the GPU's time, by part of the frame (HP2_NATIVELOG's line): timestamps around the environment maps, the scene with its effects, the
 // picture's own passes and the window. Read back a frame later, once its fence is through.
 static VkQueryPool g_qpool;
@@ -3527,31 +3527,44 @@ static void draw_notice(VkImage image, int right, int bottom, VkDeviceSize place
     vkCmdCopyBufferToImage(g.cmd, g.fps_buf, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
 }
 
-static void draw_fps(VkImage image, int x, int y)
+// the FPS meter (fps_meter.h) over the picture pic: the outline, then, once that is written, the digits on it
+static FpsMeter g_meter;
+static void draw_fps(VkImage image, const FpsBox &pic)
 {
-    static const uint8_t kDigit[10][7] = {{14, 17, 19, 21, 25, 17, 14}, {4, 12, 4, 4, 4, 4, 14},   {14, 17, 1, 2, 4, 8, 31},
-                                          {31, 2, 4, 2, 1, 17, 14},     {2, 6, 10, 18, 31, 2, 2},   {31, 16, 30, 1, 1, 17, 14},
-                                          {6, 8, 16, 30, 17, 17, 14},   {31, 1, 2, 4, 8, 8, 8},     {14, 17, 17, 14, 17, 17, 14},
-                                          {14, 17, 17, 15, 1, 2, 12}};
-    char text[16];
-    int digits = snprintf(text, sizeof text, "%d", g.fps_shown);
-    int scale = std::max(g.swap_h / 270, 1), cell = 6 * scale;
-    int w = digits * cell + 2 * scale, h = 9 * scale;
-    if ((VkDeviceSize)w * h * 4 > kFpsBytes || x + w > g.swap_w || y + h > g.swap_h) return;
-    uint32_t *out = (uint32_t *)g.fps_map;
-    for (int i = 0; i < w * h; i++) out[i] = 0xFF000000u;
-    for (int d = 0; d < digits; d++)
-        for (int row = 0; row < 7; row++)
-            for (int col = 0; col < 5; col++)
-                if (kDigit[text[d] - '0'][row] >> (4 - col) & 1)
-                    for (int py = 0; py < scale; py++)
-                        for (int px = 0; px < scale; px++)
-                            out[(size_t)(row * scale + scale + py) * w + (d * cell + col * scale + scale + px)] = 0xFFFFFFFFu;
-    VkBufferImageCopy c = {};
-    c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    c.imageOffset = {x, y, 0};
-    c.imageExtent = {(uint32_t)w, (uint32_t)h, 1};
-    vkCmdCopyBufferToImage(g.cmd, g.fps_buf, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+    const FpsLayout l = fps_layout(g_meter.rate, g_meter.slowest_ms, g_cfg.fps_corner, g_cfg.fps_size, pic);
+    // a patch of each colour in the first half of the buffer, as large as the largest box; the swap chain is BGRA or RGBA
+    const int side = l.edge.empty() ? 0 : l.edge[0].w;
+    const VkDeviceSize patch = (VkDeviceSize)side * side * 4;
+    if (!side || patch * FPS_COLOURS > kFpsBytes / 2) return;
+    const bool rgba = g.swap_format == VK_FORMAT_R8G8B8A8_UNORM || g.swap_format == VK_FORMAT_R8G8B8A8_SRGB;
+    const uint32_t colour[FPS_COLOURS] = {0xFF000000u, fps_rate_colour(g_meter.rate), 0xFFFFFFFFu};
+    for (int c = 0; c < FPS_COLOURS; c++) {
+        const uint32_t v = colour[c], texel = rgba ? (v & 0xFF00FF00u) | (v >> 16 & 255) | (v & 255) << 16 : v;
+        std::fill_n((uint32_t *)((char *)g.fps_map + patch * c), side * side, texel);
+    }
+    std::vector<VkBufferImageCopy> to;
+    auto add = [&](const std::vector<FpsBox> &boxes, int c) {
+        for (const FpsBox &b : boxes) {
+            if (b.x < 0 || b.y < 0 || b.x + b.w > g.swap_w || b.y + b.h > g.swap_h) continue;
+            VkBufferImageCopy r = {};
+            r.bufferOffset = patch * c;
+            r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            r.imageOffset = {b.x, b.y, 0};
+            r.imageExtent = {(uint32_t)b.w, (uint32_t)b.h, 1};
+            to.push_back(r);
+        }
+    };
+    auto copy = [&] {
+        if (!to.empty()) vkCmdCopyBufferToImage(g.cmd, g.fps_buf, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)to.size(), to.data());
+        to.clear();
+    };
+    add(l.edge, FPS_EDGE);
+    copy();
+    image_barrier(image, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+                  VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    add(l.rate, FPS_RATE);
+    add(l.time, FPS_TIME);
+    copy();
 }
 
 // the picture onto the window's image: the screen shows 444 of the target's 448 lines (the GS's DISPLAY), the game's frames stop short of the last ones
@@ -3590,7 +3603,7 @@ static void blit_to_window(VkImage image, const NativeFrame &frame)
     vkCmdBlitImage(g.cmd, g.color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl,
                    VK_FILTER_LINEAR);          // the same size as a rule; another only while the window changes
     after_write();
-    if (g_cfg.show_fps) draw_fps(image, bx + 8, by + 8);
+    if (g_cfg.show_fps) draw_fps(image, {bx, by, bw, bh});
     after_write();
     draw_notice(image, bx + bw, by + bh, kFpsBytes / 2);
 #ifdef __APPLE__
@@ -4591,7 +4604,7 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
         if (g.shown_times) pi.pNext = &times, pictures_shown(id, world_of(frame));
 #endif
         VkResult r = vkQueuePresentKHR(g.queue, &pi);
-        if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) g.presented++, stall_frame();
+        if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) g.presented++, g_meter.shown(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()), stall_frame();
         swap_said(r, "the frame was not shown");
     }
     // The picture standing while the game goes on: a frame that found no image of the window's free is not shown (the acquire above does
@@ -4688,7 +4701,6 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
             worst_ms = 0;
             g.presented = 0;
         }
-        g.fps_shown = (int)(g.fps_frames * 1000 / (now - g.fps_t0));
         g.fps_frames = 0;
         g.fps_t0 = now;
     }

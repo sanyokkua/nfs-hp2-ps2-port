@@ -79,14 +79,14 @@ int main()
         if (const char *why = row_order_problem(&r)) { CHECK(!"order"); printf("  %s: %s\n", r.label, why); }
     }
     // every row 0.2.0 had (its 13 driving keys are the controls table's, its Logs row is the menu's own)
-    for (const char *l : {"Window", "Aspect Ratio", "Resolution", "Render Scale", "VSync", "Frame Rate", "Show FPS", "Draw Distance",
+    for (const char *l : {"Window", "Aspect Ratio", "Resolution", "Render Scale", "VSync", "Frame Rate", "Show FPS", "FPS Corner", "FPS Size", "Draw Distance",
                           "Level of Detail", "Reflections", "Shadows", "Particles", "Anti-aliasing", "Anisotropic Filtering",
                           "Ambient Occlusion", "Dithering", "Brightness", "Contrast", "Gamma", "Picture defaults", "Master Volume",
                           "Stick Dead Zone", "Steering", "Button Icons", "Player 2", "Gamepad defaults", "Zone Freeze / Helicopter",
                           "Zone Zoom / Road Block", "Player 1's keys", "Language", "Debug Menu", "Motion Blur", "Black & White", "Heavy Fog", "R/C Car",
                           "Video Mode", "Pet Helicopter", "Chrome Cars", "Championship Bonus", "Ultimate Racer Bonus", "Cars", "Cop Cars", "Tracks"})
         if (!by.count(l)) { CHECK(!"a row is missing"); printf("  %s\n", l); }
-    CHECK((int)by.size() == 43);
+    CHECK((int)by.size() == 45);
 
     // every choice of every row is kept: set, then get gives it back; and the default is what a new hp2.ini has
     for (auto &[label, r] : by) {

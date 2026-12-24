@@ -203,6 +203,12 @@ void set_rate(int c)
 
 int get_fps() { return g_cfg.show_fps ? 1 : 0; }
 void set_fps(int c) { g_cfg.show_fps = c; save(); }
+const char *const k_corners[] = {"Top left", "Top right", "Bottom left", "Bottom right"};
+int get_fps_corner() { return g_cfg.fps_corner; }
+void set_fps_corner(int c) { g_cfg.fps_corner = c; save(); }
+const char *const k_fps_sizes[] = {"Small", "Medium", "Large"};
+int get_fps_size() { return g_cfg.fps_size; }
+void set_fps_size(int c) { g_cfg.fps_size = c; save(); }
 
 // ---- Graphics: the world and the effects -----------------------------------------------------------
 const int kDraw[] = {100, 200, 400, 600};
@@ -476,8 +482,12 @@ void build()
     row(OV_GRAPHICS, "Frame Rate", {"How many pictures a second a race has. The PS2 had 30.", "Races change at once. The menus run at 60.",
         "Above 60 the game still runs at 60, with pictures drawn in between. More pictures need a faster Mac."},
         CHOICES(k_rates), 0, get_rate, set_rate);
-    row(OV_GRAPHICS, "Show FPS", {"Shows the frames per second.", "A number at the top left of the picture.", "None."},
-        CHOICES(k_onoff), 0, get_fps, set_fps);
+    row(OV_GRAPHICS, "Show FPS", {"Two numbers in a corner: the pictures shown each second, and the slowest picture of that second in milliseconds.",
+        "Green from 29, yellow from 24, red below. At 60 the slowest should be about 17 ms.", "None."}, CHOICES(k_onoff), 0, get_fps, set_fps);
+    row(OV_GRAPHICS, "FPS Corner", {"The corner the two numbers are in.", "The numbers move at once.", "None. It only matters while Show FPS is On."},
+        CHOICES(k_corners), 0, get_fps_corner, set_fps_corner);
+    row(OV_GRAPHICS, "FPS Size", {"How big the two numbers are.", "Small is the least in the way.", "None. It only matters while Show FPS is On."},
+        CHOICES(k_fps_sizes), 1, get_fps_size, set_fps_size);
 
     g_group = "World";
     row(OV_GRAPHICS, "Draw Distance", {"How far away scenery still shows. Advanced is twice the PS2's, High four times, Maximum six times.",

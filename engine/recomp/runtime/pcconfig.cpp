@@ -344,6 +344,8 @@ void pc_config_save()
     fprintf(f, "profile=%s\n", g_cfg.last_profile);
     fprintf(f, "language=%s     ; ENGLISH, FRENCH, GERMAN, ITALIAN, SPANISH, SWEDISH, or one of data\\lang\\\n", g_cfg.language);
     fprintf(f, "show_fps=%d\n", g_cfg.show_fps);
+    fprintf(f, "fps_corner=%d        ; 0 = top left, 1 = top right, 2 = bottom left, 3 = bottom right\n", g_cfg.fps_corner);
+    fprintf(f, "fps_size=%d          ; 0 = small, 1 = medium, 2 = large\n", g_cfg.fps_size);
     fprintf(f, "max_detail=%d       ; 1 = every object at its most detailed model, 0 = the PS2's levels of detail\n", g_cfg.max_detail);
     fprintf(f, "particles=%d        ; smoke, sparks, dust: 0 = original (drawn as the game draws them), 1 = advanced (the same particles with soft edges)\n", g_cfg.particles);
     fprintf(f, "shadows=%d          ; the cars' shadows: 0 = the PS2's, 1 = high (the body's outline, lying on what is under it, in the mirror and far off too), 2 = maximum (finer), 3 = ultra (a test: finer again, 256 MB of the card's memory)\n", g_cfg.shadows);
@@ -417,6 +419,8 @@ static bool read_settings(const std::string &path, bool &old_controls)
         else if (!strcmp(key, "vsync")) g_cfg.vsync = n != 0;
         else if (!strcmp(key, "draw_distance")) g_cfg.draw_distance = clampi(n, 100, 600);
         else if (!strcmp(key, "show_fps")) g_cfg.show_fps = n != 0;
+        else if (!strcmp(key, "fps_corner")) g_cfg.fps_corner = clampi(n, 0, 3);
+        else if (!strcmp(key, "fps_size")) g_cfg.fps_size = clampi(n, 0, 2);
         else if (!strcmp(key, "max_detail")) g_cfg.max_detail = n != 0;
         else if (!strcmp(key, "reflections")) g_cfg.reflections = clampi(n, 0, 2);
         else if (!strcmp(key, "shadows")) g_cfg.shadows = clampi(n, 0, 3);
