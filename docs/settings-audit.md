@@ -48,7 +48,7 @@ The Vulkan renderer before it: 21.8 and 12.
 | Setting | Result | Evidence |
 |---|---|---|
 | Master Volume | by reading | the samples are multiplied by it as they are played; not measured |
-| Stick Dead Zone, Steering, Player 2 | unit tests | not checked with a real gamepad since the controls were rewritten |
+| Stick Dead Zone, Steering, Player 2 | unit tests | a gamepad with rumble played for 15 minutes without problems on 2026-12-24; each choice of these rows not checked by hand |
 | Button Icons | works | the layout screens and hints show the chosen gamepad's |
 | Keys, the two resets | work | unit tests, scripted keys in menus and races |
 
