@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The headless build's renderer: draws nothing. With HP2_FRAMESUM=<file> it writes a line of checksums for every frame it is given, so that a
 // change to the code that reads the game's lists can be held against what it made before (tools/frame_check.py).
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -31,40 +32,52 @@ void take(Sum &s, const NativeTexture *t) { t ? s.bytes(t->name, strlen(t->name)
 
 void write(FILE *out, NativeFrame &f)
 {
-    Sum state, mid, strips, sprites, lights, laid, textures;
+    // the order of the draws follows the addresses of the game's heap, which are not the same in every run: each draw is summed alone
+    uint64_t states = 0, mids = 0, strips = 0, sprites = 0, lights = 0;
+    uint64_t faces = 0;                     // the cars' reflections, whose turn goes by a count that runs on from the menus
+    Sum laid, textures;
+    const auto half = [](uint64_t h) { return (uint32_t)(h ^ h >> 32); };
+    static const double list_at = getenv("HP2_FRAMELIST") ? atof(getenv("HP2_FRAMELIST")) : -1;    // the draws of this moment's frame one by one
+    const bool list = std::fabs(f.world_now - list_at) < 1e-4;
     for (const NativeDraw &d : f.draws) {
+        Sum state, mid, verts, light;
         state.bytes(d.clip, sizeof d.clip);
         state.take(d.count), state.take(d.depth_write), state.take(d.alpha_test), state.take(d.blend), state.take(d.blend_fix), state.take(d.scroll_s);
         state.take(d.scroll_t), state.take(d.tex_mode), state.take(d.rt), state.take(d.depth_test), state.take(d.snap_x), state.take(d.snap_y);
-        state.bytes(d.view, sizeof d.view), state.take(d.tfx), state.take(d.lod_l), state.take(d.target), state.take(d.flags), state.take(d.light);
+        state.bytes(d.view, sizeof d.view), state.take(d.tfx), state.take(d.lod_l), state.take(d.target), state.take(d.flags), state.take(d.light >= 0);
         take(state, d.tex);
         mid.take(d.has_mid), mid.take(d.mid_verts);
         if (d.has_mid) mid.bytes(d.clip_mid, sizeof d.clip_mid);
         if (d.mid_verts) mid.bytes(&f.vertices[d.mid_first], d.count * sizeof(NativeVertex));
-        if (!d.indexed) sprites.bytes(f.vertices.data() + d.first, d.count * sizeof(NativeVertex));
         for (uint32_t i = 0; d.indexed && i < d.ranges; i++) {
             const NativeRange &r = f.ranges.data()[d.first + i];
-            strips.bytes(&f.vertices[r.first - f.dyn_base], r.count * sizeof(NativeVertex));
+            verts.bytes(&f.vertices[r.first - f.dyn_base], r.count * sizeof(NativeVertex));
         }
+        if (!d.indexed) verts.bytes(f.vertices.data() + d.first, d.count * sizeof(NativeVertex));
+        if (d.light >= 0) light.take(f.lights[d.light]);
+        if (d.target >= 8) faces += state.h + mid.h * 3 + verts.h * 5 + light.h * 7;
+        else states += state.h, mids += mid.h, (d.indexed ? strips : sprites) += verts.h, lights += light.h;
+        if (list)
+            fprintf(out, "  view %d %s %s blend %d flags %x mode %x count %u state %08x mid %08x verts %08x light %08x clip %.4f %.4f %.4f %.4f\n", d.target, d.indexed ? "strip" : "own",
+                    d.tex ? d.tex->name : "-", d.blend, d.flags, d.tex_mode, d.count, half(state.h), half(mid.h), half(verts.h), half(light.h), d.clip[12], d.clip[13], d.clip[14], d.clip[15]);
     }
-    for (const NativeLight &l : f.lights) lights.take(l);
     for (const NativeFx &x : f.fx) {
-        laid.take(x.at), laid.take(x.kind), laid.bytes(x.rect, sizeof x.rect);
+        laid.take(x.kind), laid.bytes(x.rect, sizeof x.rect);
         if (x.kind == FX_FOG || x.kind == FX_DOF) laid.bytes(x.palette, sizeof x.palette), laid.take(x.darken);
         if (x.kind == FX_AO) laid.bytes(x.m, sizeof x.m);
     }
-    for (const NativeShadowCaster &c : f.casters) laid.take(c.draw), laid.take(c.cell), laid.take(c.glass), laid.bytes(c.clip, sizeof c.clip);
+    for (const NativeShadowCaster &c : f.casters) laid.take(c.cell), laid.take(c.glass), laid.bytes(c.clip, sizeof c.clip);
     for (const NativeShadow &w : f.shadows) {
         laid.take(w.kind), laid.take(w.target), laid.take(w.cell), laid.take(w.has_mid), laid.bytes(w.to, sizeof w.to), laid.bytes(w.view, sizeof w.view);
         if (w.has_mid) laid.bytes(w.to_mid, sizeof w.to_mid);
         laid.bytes(w.colour, sizeof w.colour), laid.take(w.base), laid.take(w.low), laid.take(w.high), laid.take(w.size), laid.bytes(w.box, sizeof w.box);
         laid.bytes(w.metres, sizeof w.metres), laid.take(w.soft), take(laid, w.tex);
     }
-    laid.take(f.rvm_shadow_at), laid.take(f.env_linear), laid.take(f.wide), laid.take(f.doubled), take(laid, f.road_specular), take(laid, f.env_override);
+    laid.take(f.env_linear), laid.take(f.wide), laid.take(f.doubled), take(laid, f.road_specular), take(laid, f.env_override);
     laid.bytes(f.samples, sizeof f.samples), laid.bytes(f.back_samples, sizeof f.back_samples);
     for (const NativeTexUpload &u : f.uploads) take(textures, u.tex), textures.take(u.w), textures.take(u.h), textures.take(u.levels), textures.bytes(u.px.data(), u.px.size() * 4);
-    fprintf(out, "%.5f %zu draws %08x between %08x strips %08x sprites %08x lights %08x laid %08x textures %08x\n", f.world_now, f.draws.size(), state.end(), mid.end(),
-            strips.end(), sprites.end(), lights.end(), laid.end(), textures.end());
+    fprintf(out, "%.5f %zu draws %08x between %08x strips %08x sprites %08x lights %08x laid %08x textures %08x faces %08x\n", f.world_now, f.draws.size(), half(states), half(mids),
+            half(strips), half(sprites), half(lights), laid.end(), textures.end(), half(faces));
 }
 
 }  // namespace

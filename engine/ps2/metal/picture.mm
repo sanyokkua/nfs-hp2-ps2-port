@@ -455,7 +455,7 @@ private:
         k.factor = alpha_only || blend == NB_OPAQUE ? gpu::WHOLE : blend == NB_KEEP ? gpu::KEEP_COLOUR : blend == NB_DEST || blend == NB_LERP_DEST ? gpu::BY_TARGET
                  : which || d.blend_fix < 0 ? gpu::BY_ALPHA : gpu::FIXED;
         // the anisotropic filter is for what VU1 transforms: the 2D (the map's thin line) and the reflections keep the GS's sampling
-        const bool anisotropic = !which && d.tex && (d.tex_upscaled || (g_anisotropy && d.snap_x != 0 && target < 8));
+        const bool anisotropic = !which && d.tex && g_anisotropy && d.snap_x != 0 && target < 8;
         k.texel = !textured ? gpu::NO_TEXTURE : which == 2 ? gpu::GS_SUMS : anisotropic ? gpu::ANISOTROPIC : gpu::GPU_FILTER;
 
         const uint32_t how = showroom ? f.env_mode : which == 1 ? f.road_mode : which == 2 || d.rt >= 0 || !d.tex ? 4 | 8 : d.tex_mode;

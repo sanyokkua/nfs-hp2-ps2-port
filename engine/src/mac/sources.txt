@@ -22,8 +22,8 @@ games/hp2/button_icons.cpp
 games/hp2/pointer.cpp
 games/hp2/player_names.cpp
 games/hp2/race_time.cpp
+games/hp2/draw/textures.cpp
 engine/recomp/runtime/native.cpp
-engine/recomp/runtime/native_tex.cpp
 engine/recomp/runtime/window_host.cpp
 engine/recomp/runtime/pad_host.cpp
 engine/ps2/metal/levels.cpp

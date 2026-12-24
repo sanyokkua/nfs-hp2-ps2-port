@@ -264,7 +264,7 @@ static void set_draw_state(NativeDraw &d)
     if (g_texture == g_rvm_texture) d.rt = NATIVE_RT_MIRROR;
     else if (g_texture == g_prev_texture) d.rt = NATIVE_RT_PREVIOUS;
     else d.tex = native_texture(g_texture, g_frame_no);
-    if (d.tex) d.tex_mode = native_tex_mode(*d.tex), d.tex_upscaled = d.tex->upscaled, d.tex_min_linear = d.tex->min_linear;
+    if (d.tex) d.tex_mode = native_tex_mode(*d.tex), d.tex_min_linear = d.tex->min_linear;
 }
 static float g_clip[16];
 static bool g_clip_stale;                   // the target, the pack or the local-world changed since g_clip was made (update_clip)

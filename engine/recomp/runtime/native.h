@@ -59,11 +59,9 @@ struct NativeTexture {
     int gpu_levels = 1;             // what the GPU's image has: the game's, or all of them down to one texel (native_vk's more_levels)
     std::vector<uint32_t> px;       // while it is decoded: the levels one after another. They leave with its NativeTexUpload
     std::vector<uint8_t> font_alpha;  // the fonts' level 0: their glyphs' seams are looked for here (native.cpp)
-    uint32_t sum = 0, frame = 0;
-    // the pixels' and the palette's sum as last made, and what vouches that their bytes are still those (native_texture_now)
-    uint32_t raw_sum = 0, raw_bytes = 0;
+    uint64_t sum = 0;
+    uint32_t frame = 0;
     bool repeat_s = false, repeat_t = false, mag_linear = true, min_linear = true, mip_linear = false;
-    bool upscaled = false;          // a replacement larger than the game's: the GPU's filter, the GS's levels do not fit it
     bool loaded = false;            // its pixels were handed over for the GPU and the renderer has not let it go since (g_native_tex_mutex)
     void *vk = nullptr;             // native_vk.cpp's, read and written on the renderer's thread only
     char name[28] = {};             // the game's, for the logs
@@ -107,7 +105,7 @@ struct NativeDraw {
     float scroll_s, scroll_t;
     NativeTexture *tex;                     // null: none, or not one yet
     uint16_t tex_mode = 0;                  // its sampling as the frame's lists found it (native_tex_mode): the renderer reads these, not the
-    bool tex_upscaled = false, tex_min_linear = false;      // texture, which the game's thread is by then decoding the next frame into
+    bool tex_min_linear = false;            // texture, which the game's thread is by then decoding the next frame into
     int rt;                                 // >= 0: the texture is a picture of this renderer's, NATIVE_RT_*
     bool depth_test;                        // the target's ZTST is not ALWAYS
     float snap_x, snap_y;                   // half the target in GS pixels for what VU1 transforms, else 0
