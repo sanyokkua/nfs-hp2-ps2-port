@@ -1,8 +1,7 @@
 {
- "kit_commit": "bf0af632740407edbd330de389ffe3c2258477fc",
+ "kit_commit": "8de85ddb65e1bce5731ff08583c6f3efecb9e410",
  "layers": [
-  "common",
-  "vulkan"
+  "common"
  ],
  "owned": [
   "installer/installer.json",
@@ -96,8 +95,6 @@
   "overlay/third_party/imgui/LICENSE.txt": ["100644", "d5ba3155f0f438ba765551a5e2419bf3eaa8be64"],
   "overlay/third_party/imgui/backends/imgui_impl_metal.h": ["100644", "8af2c8b6bfc887ff66f568451d771d121832784e"],
   "overlay/third_party/imgui/backends/imgui_impl_metal.mm": ["100644", "445c4b36c7adecb22ae7a749ff9edc15e6ccbefa"],
-  "overlay/third_party/imgui/backends/imgui_impl_vulkan.cpp": ["100644", "ef7dd625fb825fd804c09a3ac493ad5e9ffe715b"],
-  "overlay/third_party/imgui/backends/imgui_impl_vulkan.h": ["100644", "cf6a3be15244be0629ae7a71c1021b2e86f935a9"],
   "overlay/third_party/imgui/imconfig.h": ["100644", "b40db389829a6bea9a2ed4104228c31e6117dd5a"],
   "overlay/third_party/imgui/imgui.cpp": ["100644", "2c536fa8f30b6de8c056bad79c0fccaae130f168"],
   "overlay/third_party/imgui/imgui.h": ["100644", "da664cb8e9b1ae3e0bd762b2844abb7cd4924bea"],
@@ -108,7 +105,6 @@
   "overlay/third_party/imgui/imstb_rectpack.h": ["100644", "ad089213096115f070b52e0a3e554f3cbcd30f2d"],
   "overlay/third_party/imgui/imstb_textedit.h": ["100644", "583508f0b603d310eed047572df5dfac61351787"],
   "overlay/third_party/imgui/imstb_truetype.h": ["100644", "ec4d42c7dc55ce71aac39fe20d61dcf724855dfd"],
-  "overlay/vulkan/overlay_vulkan.cpp": ["100644", "584af5b774fcd36f7155944737a1d27c468e25a4"],
   "tests/disc_sample.py": ["100644", "fe598eb46d1b504d0ca00c622479b9d4c19da073"],
   "tests/test_assemble_app.py": ["100644", "433839a44973edcff7210fe45751c08d2d1040dd"],
   "tests/test_game_patterns.py": ["100644", "e5fe57f3df8faa80c112818aaf4f6e5806b001d7"],
