@@ -83,6 +83,11 @@ static void add_exit(u32 project)
     panel.scale_y(10 / 16.0f);
 }
 
+void exit_in_language()
+{
+    if (const Object row = menu::screen(MAIN_MENU).named(menu::item_name(4), Object::TEXT)) row.say(::text(EXIT));
+}
+
 void HOOK_LoaderFlailerChunk__FP6bChunk(Ctx &c, void (*orig)(Ctx &))
 {
     const Inside inside(c);

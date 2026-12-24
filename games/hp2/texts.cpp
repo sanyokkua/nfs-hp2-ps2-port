@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "texts.h"
+#include "menus.h"
 
 #include <algorithm>
 
@@ -72,6 +73,7 @@ void language_choose(int language)
     settings.language = LANGUAGES[language].key;
     settings_save();
     if ((int)LW(MANAGER) != language) game::call(SET_LANGUAGE, MANAGER, (u32)language);
+    exit_in_language();
 }
 void language_start()
 {

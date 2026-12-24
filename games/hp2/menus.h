@@ -12,6 +12,7 @@ void cheat_set(int code, bool on);
 
 void save_when_leaving();                   // the window's thread, as the game is closed from its menus
 void set_script_tick();                     // the window's thread: a test's changes of settings (options.cpp)
+void exit_in_language();                    // the game's thread: the main menu's Exit, after the language changed
 void menu_help(u32 blurb, const std::string &words);        // a screen's help line
 
 void pointer_frame();                       // the game's thread, once a frame of the menus
