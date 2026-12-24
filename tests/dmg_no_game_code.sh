@@ -16,7 +16,7 @@ fail=0
 bad() { echo "FAIL: $1"; fail=1; }
 while IFS= read -r f; do bad "a game file by name: ${f#$MNT/}"; done < <(find "$MNT" \( -iname 'SLUS_*' -o -iname ZZDATA.BIN -o -iname ZDIR.BIN \
   -o -iname '*.IRX' -o -iname '*.IMG' -o -iname SYSTEM.CNF -o -iname '*.iso' -o -name 'code_*.cpp' -o -name functable.cpp -o -name funcs.h \
-  -o -name 'iop_stream_*.cpp' -o -name '*.o' -o -name hp2 \) -not -path '*/Applications/*')
+  -o -name 'iop_stream_*.cpp' -o -name '*.o' -o \( -name hp2 -type f \) \) -not -path '*/Applications/*')
 K="$MNT/NFS Hot Pursuit 2 Installer.app/Contents/Resources/kit"
 for p in bin/probe bin/install_steps.sh mac/build_game.sh mac/copy_disc.py mac/hp2_disc.py mac/assemble_app.sh games/hp2/game.json VERSION hp2.icns \
          libs/libSDL3.0.dylib libs/libMoltenVK.dylib build/engine/src/mac/sources.txt build/engine/tools/recomp/gen.py build/overlay/overlay.h \
