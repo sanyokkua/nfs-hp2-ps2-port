@@ -271,7 +271,9 @@ class Function:
                     if to not in heads:
                         heads.add(to)
                         todo.append(to)
-                    return ("idle" if to in self.p.idle else "back" if src is not None and to <= src else "to", to)
+                    if src is None or to > src:
+                        return ("to", to)
+                    return ("idle" if to in self.p.idle else "back", to)
                 return ("leave", to)
 
             while True:

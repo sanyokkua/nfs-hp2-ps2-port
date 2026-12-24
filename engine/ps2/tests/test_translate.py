@@ -79,7 +79,13 @@ class Translate(unittest.TestCase):
         text = code(program([lw(2, 0, 4), beq(2, 0, -2), NOP, JR_RA, NOP]))
         self.assertEqual(text.count("ps2_take_interrupts"), 2)
         text = code(program([lw(2, 0, 4), beq(2, 0, -2), NOP, JR_RA, NOP], notes=f"idle {BASE:#x}\n"))
-        self.assertIn("ps2_idle(c);", text)
+        self.assertEqual(text.count("ps2_idle(c);"), 1)
+
+    def test_a_waiting_loop_sleeps_only_when_it_repeats(self):
+        # the loop's head is reached from above first: what it waits for may have happened already
+        text = code(program([addiu(3, 0, 1), beq(5, 0, 1), NOP, lw(2, 0, 4), beq(2, 0, -2), NOP, JR_RA, NOP], notes=f"idle {BASE + 12:#x}\n"))
+        self.assertEqual(text.count("ps2_idle(c);"), 1)
+        self.assertRegex(text, r"if \(r2 == 0\) \{.*ps2_idle\(c\);")
 
     def test_a_jump_into_a_slot(self):
         # 0: beq r4,0,+3 -> 0x10 (the slot of the branch at 0xc)
