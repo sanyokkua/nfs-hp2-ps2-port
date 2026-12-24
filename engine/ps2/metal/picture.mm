@@ -1217,9 +1217,9 @@ void wait_due(double period)
 // As many as the GPU makes in the sixtieth of a second the frame is shown for, each where the clock will have it; the frame itself is the last
 void draw_unlimited(const draw::Frame &f)
 {
-    static double begin, took = 0.004;
-    const double span = 1.0 / 60, now = seconds();
-    if (now - begin > 2 * span || begin - now > span) begin = now;
+    static picture::Spans spans;
+    static double took = 0.004;
+    const double span = picture::Spans::LONG, begin = spans.begin(seconds());
     double at = 0;
     for (int i = 0; at < 1; i++) {
         const double start = seconds();
@@ -1228,7 +1228,7 @@ void draw_unlimited(const draw::Frame &f)
         draw_one(f, (float)at, at >= 1);
         took = std::max(took * 0.9 + (seconds() - start) * 0.1, 0.0002);
     }
-    begin += span;
+    spans.end(seconds());
 }
 
 void draw_frame(const draw::Frame &f)

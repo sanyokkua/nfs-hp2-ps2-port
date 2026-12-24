@@ -68,10 +68,26 @@ private:
     int rate_ = 0;
     std::vector<double> out_;
 };
+// Unlimited: when the sixtieth of a second begins that a frame is shown for. A frame that comes while the last one's pictures are still being
+// made follows straight on it. One that the drawing had to wait for begins as it comes: counted from the old time it would be late, and so
+// would all after it, with no time for more than one picture each.
+class Spans {
+public:
+    double begin(double now)
+    {
+        if (now - done_ > 0.001 || now - begin_ > 2 * LONG || begin_ - now > LONG) begin_ = now;
+        return begin_;
+    }
+    void end(double now) { done_ = now, begin_ += LONG; }
+    static constexpr double LONG = 1.0 / 60;
+
+private:
+    double begin_ = -1, done_ = -1;
+};
 // the rate that is drawn: with VSync no more than the screen has; 0: the game's own frames alone
 inline int rate_for(int asked, int screen_hz, bool vsync)
 {
-    // unlimited too: made without a clock, each picture waits a refresh for the screen, and a 120 Hz screen got 60
+    // unlimited too: more would only wait for the screen
     if (vsync && screen_hz > 0) asked = std::min(asked, screen_hz);
     if (asked >= 1000) return asked;        // unlimited: as many as there is time for
     return asked > 60 ? asked : 0;
