@@ -78,6 +78,11 @@ static void test_card(const fs::path &folder)
     SAME(card(2, HLE_sceMcOpen, {0, 0, text(save), 1}), -4);
     SAME(card(3, HLE_sceMcClose, {0xAAAAAAAA}), -4);
     SAME(card(11, HLE_sceMcMkdir, {0, 0, text("/GAME")}), -4);
+    SAME(card(2, HLE_sceMcOpen, {0, 0, text("GAME"), 1}), 0);       // a game opens the directory to see that it is there
+    SAME(card(5, HLE_sceMcRead, {0, DATA, 4}), -5);
+    SAME(card(3, HLE_sceMcClose, {0}), 0);
+    SAME(card(2, HLE_sceMcOpen, {0, 0, text("/GAME"), 3}), -5);
+    SAME(fs::exists(folder / "save.dat"), false);
 
     constexpr u32 SIZE = 0x114E0;
     for (u32 i = 0; i < SIZE; i++) SB(DATA + i, (u8)(i * 7 + (i >> 8)));

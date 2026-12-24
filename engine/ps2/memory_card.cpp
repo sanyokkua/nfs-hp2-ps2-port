@@ -61,6 +61,7 @@ struct Handle {
     bool used = false, writes = false, kept = false;
     std::vector<u8> bytes;
     size_t at = 0;
+    bool directory = false;
 };
 Handle handles[MOST_OPEN];
 Handle *handle(u32 n) { return n < MOST_OPEN && handles[n].used ? &handles[n] : nullptr; }
@@ -97,8 +98,11 @@ s32 open(const std::string &path, u32 mode)
     Handle file{true, writes, name.what == What::save, {}, 0};
     if (name.what == What::save) {
         if (!read_save(file.bytes) && !(mode & CREATE && write_save({}))) return NO_ENTRY;
+    } else if (name.what == What::directory) {  // opened only to see that it is there
+        if (writes) return DENIED;
+        file.directory = true;
     } else if (name.what != What::other || !writes) {
-        return name.what == What::directory && writes ? DENIED : NO_ENTRY;
+        return NO_ENTRY;
     }
     for (int n = 0; n < MOST_OPEN; n++)
         if (!handles[n].used) {
@@ -122,6 +126,7 @@ s32 read(u32 n, u32 to, u32 size)
 {
     Handle *h = handle(n);
     if (!h) return NO_ENTRY;
+    if (h->directory) return DENIED;
     size = (u32)std::min<size_t>(size, h->bytes.size() - h->at);
     copy_to_guest(to, h->bytes.data() + h->at, size);
     h->at += size;
