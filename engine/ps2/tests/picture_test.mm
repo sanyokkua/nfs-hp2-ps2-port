@@ -38,12 +38,13 @@ static void places()
         for (double at : p.next(90)) all.push_back(frame + at);
     CHECK(all.size() == 6);
     for (size_t i = 0; i < all.size(); i++) CHECK(near(all[i], (i + 1) * 2.0 / 3));
-    {   // unlimited: the pictures of a frame go on till its sixtieth is over; the game brings a frame each sixtieth, once 12 ms late
+    {   // unlimited: the pictures of a frame go on till its sixtieth is over; the game brings a frame each sixtieth, and is 14 ms late from the sixth on
         picture::Spans spans;
         double now = 5, due = 5;
         int made = 0;
         for (int frame = 0; frame < 60; frame++, due += 1.0 / 60) {
-            now = std::max(now, frame == 5 ? due + 0.012 : due);
+            if (frame == 5) due += 0.014;
+            now = std::max(now, due);
             const double begin = spans.begin(now);
             do now += 0.004, made++;
             while (now + 0.002 < begin + 1.0 / 60);

@@ -1,5 +1,5 @@
 {
- "kit_commit": "257727daeba767ba2107d5fa1c4b863393534323",
+ "kit_commit": "25a8bde4dde0b59797f26a3b5bb225e0fd640caf",
  "layers": [
   "common",
   "ps2"
@@ -54,7 +54,7 @@
   "engine/ps2/spu2_gauss.inc": ["100644", "723efd0fe55b922f440beb7616ddb01088bb70ea"],
   "engine/ps2/tests/ee_test.cpp": ["100644", "64d000c473050ba75290f649103c2e5e28528a7a"],
   "engine/ps2/tests/library_test.cpp": ["100644", "d80f4bbd617935f735c259b8ac338e704a52dd06"],
-  "engine/ps2/tests/picture_test.mm": ["100644", "0344b0f89ca365465ecf62f28693d16fcd3eefee"],
+  "engine/ps2/tests/picture_test.mm": ["100644", "1db5fb275066daa624644fa4c0a79b8204bb32cb"],
   "engine/ps2/tests/test_translate.py": ["100644", "62ec2bbab9924f3e49d741d631804c90660e0598"],
   "engine/ps2/translate/ee.py": ["100644", "6e2ec5ea19c73df3d3926d36e3f425be7f4b0c30"],
   "engine/ps2/translate/elf.py": ["100644", "0815ebcedda20df31352c853d832fa05c1ca1888"],
