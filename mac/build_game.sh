@@ -53,7 +53,7 @@ compile() {        # <libs> <work> <out>
   : > "$OBJ/jobs.txt"; : > "$OBJ/compile.log"
   for f in "$src"/engine/work/recomp/gen/*.cpp; do printf -- '-O1\t-\tgen_%s.o\t%s\n' "$(basename "$f")" "$f" >> "$OBJ/jobs.txt"; done
   while IFS= read -r f; do
-    case "$f" in ''|'#'*) continue ;; *native_movie.cpp) extra=-fwrapv ;; *.mm) extra=-fobjc-arc ;; *) extra=- ;; esac
+    case "$f" in ''|'#'*) continue ;; *.mm) extra=-fobjc-arc ;; *) extra=- ;; esac
     o="${f//\//_}.o"
     printf -- '-O2\t%s\t%s\t%s\n' "$extra" "$o" "$src/$f" >> "$OBJ/jobs.txt"
   done < "$src/engine/src/mac/sources.txt"

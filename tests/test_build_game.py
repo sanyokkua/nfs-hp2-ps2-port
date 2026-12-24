@@ -33,8 +33,6 @@ class SameBuild(unittest.TestCase):
         for d in ("HP2_HOST_MAIN", 'OVERLAY_PREFIX="HP2"'):
             self.assertIn(d, cmake)
             self.assertIn("-D" + d, sh)
-        self.assertIn("-fwrapv", cmake)
-        self.assertIn("native_movie.cpp) extra=-fwrapv", sh)
         self.assertIn("OBJCXX>:-fobjc-arc", cmake)
         self.assertIn("*.mm) extra=-fobjc-arc", sh)
 
