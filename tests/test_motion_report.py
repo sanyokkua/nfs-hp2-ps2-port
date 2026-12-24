@@ -15,6 +15,16 @@ def row(ms, shown, frame, at, world, standing=0):
 
 
 class MotionReport(unittest.TestCase):
+    def test_on_the_screen(self):
+        even = [[i, 1 + i / 60, 5000 + i * 1000 / 60] for i in range(200)]
+        r = mr.on_screen(even)
+        self.assertAlmostEqual(r["fps"], 60, places=3)
+        self.assertLess(r["uneven"], 0.01)
+        self.assertEqual((r["back"], r["stood"]), (0, 0))
+        late = [[n, w, at + (8 if n % 10 == 0 else 0)] for n, w, at in even]     # every tenth a refresh late
+        self.assertAlmostEqual(mr.on_screen(late)["uneven"], 2.4, delta=0.3)
+        self.assertIsNone(mr.on_screen(even[:20]))
+
     def test_even_motion_has_no_error(self):
         r = mr.report([row(i * 16, 1, i, 1.0, 1 + i * 0.016) for i in range(100)])
         self.assertAlmostEqual(r["fps"], 62.5, places=3)

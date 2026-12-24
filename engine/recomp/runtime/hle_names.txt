@@ -187,6 +187,7 @@ hook ChangeState__15RaceCoordinator7RCState 0x149520
 hook VerifyDebugChecksums__5World
 hook CullView__20GrandSceneryCullInfoP15SceneryCullInfo 0x150b10
 hook GetTimestep__5World 0x14d718
+hook PrepareRealTimestep__Ff 0x1a33f0
 hook DoTimestep__5Worldf 0x14dcd8
 hook bGetTickerDifference__FUiUi 0x250f48
 hook ConsiderLaunching__14DemoModeReplay

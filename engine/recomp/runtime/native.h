@@ -202,6 +202,7 @@ struct NativeFrame {
                                             // what it held when it was emptied for room before it: the GPU's buffer then grows
                                             // (native_vk.cpp, vertices_grow)
     uint32_t number = 0;                    // the game's count of frames
+    float world_was = 0, world_now = 0;     // a race: the world's time in the frame before and in this one, seconds; else 0
     float trace[30] = {};                   // HP2_PRESENTTRACE: the world's time and step, player 1's car (x, y, z), its speed, the main view's pack
     bool dumping = false;                   // F11, HP2_SHOTSTEPS: this frame's picture is wanted
     std::vector<NativeTexUpload> uploads;   // the textures decoded for this frame

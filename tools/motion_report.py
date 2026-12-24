@@ -9,6 +9,7 @@ not shown, the spacing of the shown ones, the place on the world's clock each sh
 sees as uneven motion), pictures that went back in the world's time, and where the time of the slowest pictures went.
 """
 import argparse
+import os
 import statistics
 
 
@@ -65,6 +66,26 @@ def report(rows, skip=0.0):
     }
 
 
+def on_screen(rows, skip=0.0):
+    """dict of numbers from <trace>.shown (number, the world's time, when it appeared); None when no race moved. Uneven: how far a
+    picture's world time is off the line of the 13 pictures around it, in milliseconds; back and stood count pairs of pictures."""
+    rows = [r for r in rows if r[1] > 0 and r[2] > 0]
+    rows = [r for r in rows if r[2] / 1000 >= rows[0][2] / 1000 + skip]
+    pairs = [(b[2] - a[2], (b[1] - a[1]) * 1000) for a, b in zip(rows, rows[1:])]
+    if len(rows) < 30:
+        return None
+    k, off = 6, []
+    apart = [r[2] - r[1] * 1000 for r in rows]
+    for i in range(k, len(rows) - k):
+        near = apart[i - k:i + k + 1]
+        if max(near) - min(near) < 250:                       # not over a pause or a load
+            off.append(abs(apart[i] - sum(near) / len(near)))
+    gaps = [t for t, _ in pairs if 0 < t < 250]
+    return {"pictures": len(rows), "fps": 1000.0 * len(gaps) / sum(gaps), "gap_p99": pct(gaps, 99),
+            "uneven": (sum(e * e for e in off) / max(1, len(off))) ** 0.5, "uneven_p99": pct(off, 99),
+            "back": sum(w < 0 for _, w in pairs), "stood": sum(w == 0 for _, w in pairs)}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("trace")
@@ -80,6 +101,12 @@ def main():
     print("draws left standing in pictures between frames: %.1f %%" % (100 * r["standing"]))
     print("GPU a picture: median %(gpu_median).1f ms, p99 %(gpu_p99).1f" % r)
     print("the slowest 1 %%: game %.1f ms, wait for the GPU %.1f, recording %.1f, submit and present %.1f" % tuple(r["slowest"]))
+    if os.path.isfile(a.trace + ".shown"):
+        with open(a.trace + ".shown") as f:
+            s = on_screen([[float(x) for x in line.split()] for line in f if len(line.split()) == 3], a.skip)
+        if s:
+            print("on the screen: %(fps).1f a second, longest 1 %% %(gap_p99).1f ms; uneven motion %(uneven).2f ms, worst 1 %% %(uneven_p99).1f; "
+                  "went back %(back)d, stood %(stood)d of %(pictures)d" % s)
     return 0
 
 

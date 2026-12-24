@@ -7,6 +7,7 @@
 #include <windows.h>
 #else
 #include "win32_lite.h"
+#include "even_step.h"
 #endif
 #include "pclang.h"
 #include "pcmenu.h"
@@ -1037,6 +1038,29 @@ void HOOK_BeginRead__10QueuedFile(Ctx &c, void (*orig)(Ctx &))
 {
     static const bool paced = getenv("HP2_PS2LOADING") != nullptr;
     if (!paced) SW(c.r[4].w[0] + 72, 0x7fffffff);
+    orig(c);
+}
+
+// PrepareRealTimestep(seconds): the step of the frame to come, from what the last turn of the main loop took. A race gets even ones that
+// add up to the clock (even_step.h); a recording's come from the recording, whatever is given here. HP2_RAWSTEP=1: as measured.
+// The game counts the EE's 294.912 MHz as 300 and makes up for it by a factor of its own (gp-29432: 1.0167), and adds a remainder
+// (gp-19584): the evening is done in the time after both.
+void HOOK_PrepareRealTimestep__Ff(Ctx &c, void (*orig)(Ctx &))
+{
+#ifdef __APPLE__
+    static const bool raw = getenv("HP2_RAWSTEP") != nullptr;
+    static EvenStep even;
+    if (!raw && pc_racing()) {
+        const u32 gp = c.r[28].w[0];
+        const auto real = [](u32 at) { const u32 w = LW(at); float f; memcpy(&f, &w, 4); return (double)f; };
+        const double scale = real(gp - 29432);
+        c.f[12].f = (float)((even.next(c.f[12].f * scale) - real(gp - 19584)) / scale);
+        orig(c);
+        even.took(real(gp - 19596));
+        return;
+    }
+    even = EvenStep();
+#endif
     orig(c);
 }
 

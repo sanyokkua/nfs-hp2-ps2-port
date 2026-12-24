@@ -3579,6 +3579,19 @@ static void hud_between()
 
 // HP2_PRESENTTRACE=<file>: what the world and the main view were as a frame was made; the renderer writes a line for each picture
 // (native_vk.cpp, trace_picture), tools/motion_report.py reads them
+static void note_world_time()
+{
+    const u32 gp = g_pc_ctx->r[28].w[0];
+    static float last;
+    float now = 0;
+    if (pc_racing() && LW(gp - 22120)) {
+        const u32 time = LW(gp - 19572);
+        memcpy(&now, &time, 4);
+    }
+    g_frame.world_was = last, g_frame.world_now = now;
+    last = now;
+}
+
 static void trace_frame()
 {
     static const bool on = getenv("HP2_PRESENTTRACE") != nullptr;
@@ -3644,6 +3657,7 @@ void native_end_frame()
     window_cursor_frame();
     native_texture_take_uploads(g_frame.uploads);
     g_frame.number = g_frame_no;
+    note_world_time();
     trace_frame();
     g_frame.dumping = native_dumping_now();
     g_frame.epoch = g_seen_epoch;

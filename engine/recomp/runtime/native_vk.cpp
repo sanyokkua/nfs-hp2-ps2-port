@@ -287,6 +287,7 @@ static struct {
     uint64_t key;                           // the settings this was all made for
     VkPhysicalDeviceProperties props;
     bool can_aniso;
+    bool shown_times;                       // Mac, HP2_PRESENTTRACE: the window system tells when each picture appeared (pictures_shown)
     bool clip_far;                          // shaderClipDistance: the far plane by a clip distance, the scene's shaders without a discard but for the alpha test
     VkBool32 depth_clamp;
     uint32_t family;
@@ -1289,6 +1290,9 @@ static bool setup()
         for (uint32_t i = 0; i < en; i++)
             if (!strcmp(ext[i].extensionName, VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME)) exclusive_ext = true;
             else if (!strcmp(ext[i].extensionName, "VK_KHR_portability_subset")) portability_subset = true;
+#ifdef __APPLE__
+            else if (!strcmp(ext[i].extensionName, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME)) g.shown_times = getenv("HP2_PRESENTTRACE") != nullptr;
+#endif
     }
     g.no_exclusive = caps2 && exclusive_ext && !getenv("HP2_EXCLUSIVE");    // HP2_EXCLUSIVE: the driver's own choice, as before, for comparing
     float prio = 1;
@@ -1317,6 +1321,7 @@ static bool setup()
     di.pEnabledFeatures = &want;
     std::vector<const char *> device_extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
     if (g.no_exclusive) device_extensions.push_back(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
+    if (g.shown_times) device_extensions.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
     if (portability_subset) device_extensions.push_back("VK_KHR_portability_subset");   // MoltenVK: must be enabled when listed
     di.enabledExtensionCount = (uint32_t)device_extensions.size();
     di.ppEnabledExtensionNames = device_extensions.data();
@@ -3974,6 +3979,25 @@ static int picture_rate(int asked)
     return rate;
 }
 
+// waits till `due`, and sets it a picture's time on
+static void wait_due(LONGLONG &due, LONGLONG period)
+{
+    LARGE_INTEGER t, f;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    if (due > t.QuadPart && due - t.QuadPart < f.QuadPart / 20) {
+        for (;;) {
+            QueryPerformanceCounter(&t);
+            const LONGLONG left = due - t.QuadPart;
+            if (left <= 0) break;
+            if (left > f.QuadPart * 3 / 2000) Sleep(1);     // more than 1.5 ms: a sleep (the timer's resolution is 1 ms, iop_kernel.cpp)
+        }
+    } else {
+        due = t.QuadPart;       // late, or the first: from now
+    }
+    due += period;
+}
+
 bool native_vk_draw(NativeFrame &frame)
 {
     // the textures first, whatever comes of the frame: the game's thread counts them as loaded
@@ -3981,6 +4005,7 @@ bool native_vk_draw(NativeFrame &frame)
     frame.uploads.clear();
     g_frame_dumping = frame.dumping;
     bool uploaded = false, ok = false;
+    static LONGLONG due;                    // when the next picture is to be made, by the clock
     static double next_f;                   // where the next picture is, in frames from the frame before the one it is drawn from
     // a frame made before the game's thread heard of the cache's loss draws from places that hold something else
     if (frame.epoch == g_native_epoch.load()) {
@@ -4026,7 +4051,6 @@ bool native_vk_draw(NativeFrame &frame)
             // The pictures are 60 / rate of a frame apart, whatever the frame they fall in: this frame has those at next_f, next_f +
             // that, ... up to 1, the frame itself (at 120: the half and 1; at 144 two or three, 1 only now and then). They are
             // shown 1 / rate s apart: the screen's refresh spaces them with VSync, the clock without.
-            static LONGLONG due;
             static int rate_was;
             LARGE_INTEGER t, f;
             QueryPerformanceFrequency(&f);
@@ -4045,17 +4069,7 @@ bool native_vk_draw(NativeFrame &frame)
                     due += f.QuadPart / rate;
                     continue;
                 }
-                if (due > t.QuadPart && due - t.QuadPart < f.QuadPart / 20) {
-                    for (;;) {
-                        QueryPerformanceCounter(&t);
-                        const LONGLONG left = due - t.QuadPart;
-                        if (left <= 0) break;
-                        if (left > f.QuadPart * 3 / 2000) Sleep(1);     // more than 1.5 ms: a sleep (the timer's resolution is 1 ms, iop_kernel.cpp)
-                    }
-                } else {
-                    due = t.QuadPart;       // late, or the first: from now
-                }
-                due += f.QuadPart / rate;
+                wait_due(due, f.QuadPart / rate);
                 g_pic_f = (float)at;
                 g_between = at < 1.0;
                 g_pic_last = i == n - 1;
@@ -4067,6 +4081,16 @@ bool native_vk_draw(NativeFrame &frame)
             g_pic_f = 1.0f, g_between = false, g_pic_last = true;
         } else {
             next_f = 0;
+#ifdef __APPLE__
+            // A race's frames, 60 or 30 a second, on the same clock. Given to the screen as they were ready, 10 to 23 ms after the last at
+            // 60, they stood there for one refresh of a 120 Hz screen, or for three, and the race moved by fits. HP2_NOPACE=1: so again
+            static const bool at_once = getenv("HP2_NOPACE") != nullptr;
+            if (frame.world_now > 0 && !at_once) {
+                LARGE_INTEGER f;
+                QueryPerformanceFrequency(&f);
+                wait_due(due, f.QuadPart / pc_world_rate());
+            } else due = 0;
+#endif
             ok = draw_frame(frame, uploaded);
         }
         if (!uploaded) g_native_epoch++;
@@ -4093,6 +4117,30 @@ static void trace_picture(const NativeFrame &frame, bool shown, double game_ms, 
     for (float v : frame.trace) fprintf(f, " %.6g", v);
     fputc('\n', f);
 }
+
+#ifdef __APPLE__
+// a picture's place on the world's clock, seconds; 0: no race
+static double world_of(const NativeFrame &frame)
+{
+    if (!(frame.world_was > 0) || !(frame.world_now > 0)) return 0;
+    return frame.world_was + (double)(frame.world_now - frame.world_was) * g_pic_f;
+}
+
+// HP2_PRESENTTRACE: <file>.shown gets a line for each picture that was on the screen: its number, the world's time in it and when it
+// appeared (milliseconds; the window system's own word), so a run's smoothness is read off the screen itself (tools/motion_report.py)
+static void pictures_shown(uint32_t id, double world)
+{
+    static FILE *const f = fopen((std::string(getenv("HP2_PRESENTTRACE")) + ".shown").c_str(), "w");
+    static const auto past = (PFN_vkGetPastPresentationTimingGOOGLE)vkGetDeviceProcAddr(g.dev, "vkGetPastPresentationTimingGOOGLE");
+    static double worlds[256];
+    if (!f || !past) return;
+    worlds[id & 255] = world;
+    VkPastPresentationTimingGOOGLE t[64];
+    uint32_t n = 64;
+    if (past(g.dev, g.swapchain, &n, t) < 0) return;
+    for (uint32_t i = 0; i < n; i++) fprintf(f, "%u %.5f %.3f\n", t[i].presentID, worlds[t[i].presentID & 255], (double)t[i].actualPresentTime / 1e6);
+}
+#endif
 
 static bool draw_frame(const NativeFrame &frame, bool &uploaded)
 {
@@ -4535,6 +4583,12 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
         pi.swapchainCount = 1;
         pi.pSwapchains = &g.swapchain;
         pi.pImageIndices = &image;
+#ifdef __APPLE__
+        static uint32_t id;
+        const VkPresentTimeGOOGLE when = {++id, 0};         // at once: only its number is of use
+        VkPresentTimesInfoGOOGLE times = {VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, nullptr, 1, &when};
+        if (g.shown_times) pi.pNext = &times, pictures_shown(id, world_of(frame));
+#endif
         VkResult r = vkQueuePresentKHR(g.queue, &pi);
         if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) g.presented++, stall_frame();
         swap_said(r, "the frame was not shown");
