@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "hp2",
+  "title": "NFS Hot Pursuit 2",
+  "disc": "Need for Speed: Hot Pursuit 2 (USA)",
+  "prefix": "HP2",
+  "bundle_id": "io.github.sanyokkua.nfshp2",
+  "category": "public.app-category.racing-games",
+  "ready": true,
+  "not_ready_message": "",
+  "program": { "file": "SLUS_203.62", "sha1": "6397d4425d55056678ed5a405cc81542f7d4d2ee", "edition": "SLUS-20362" },
+  "frameworks": ["libSDL3.0.dylib", "libMoltenVK.dylib"],
+  "copy": ["SLUS_203.62", "NFSHP2"],
+  "data_files": ["*.irx", "*.img", "ZZDATA.BIN", "ZDIR.BIN", "SYSTEM.CNF"],
+  "space_needed_mb": 3600
+}
