@@ -12,6 +12,5 @@ patches applied in order (`git am`), imported on 2026-11-19 so that the port bui
 Left out of the import: `third_party/SDL3-3.4.18.tar.gz` (15 MB; `tools/build_deps.sh` builds SDL3 for macOS 15+) and
 `recomp/pgo/speed.profdata` (the Windows build's profile; the Mac builds don't use it).
 
-The Mac's own code is beside upstream's, in `engine/src/` (the host, the player folder, the settings overlay) and
-`engine/third_party/` (Dear ImGui, the font). The changes after the import to upstream's files (the PS2 menus switch,
+The Mac's own code is beside upstream's, in `engine/src/mac/` (the host, the player folder); the settings menu is in `overlay/`. The changes after the import to upstream's files (the PS2 menus switch,
 `pc_ps2_menus()`, and its uses) are in this repository's history.

@@ -87,6 +87,26 @@ extra in the overlay that the other ports have.
   TRANSFER_SRC usage; nothing runs while the menu is closed). The font is compiled in (`overlay_font.inc`: CMake, or `xxd -i` in
   `build_game.sh`). `pc_config_save` holds a lock: the render thread and the game's both save `hp2.ini`.
 
+## 6. The porting kit's menu and installer, smoother races (0.3.0, 2026-12-24)
+- **Shared code:** `overlay/`, `installer/` and some of `tools/` come from the porting kit (`kit.lock`; `tools/kit_check.py` compares). The
+  game's part is `games/hp2/`: every setting of 0.2.0 is a row there and still lives in `hp2.ini` (written to a new file, then moved).
+- **Slow with much smoke and fire.** `native.frag` did the GS's texture filter itself, in integers, up to 8 texel reads a pixel. In
+  a forest fire (Scenic Drive) the scene took 36 to 54 ms and a race fell from 60 to 26 FPS. Now the GPU's filter reads the texture and
+  the result is cut to the GS's 1/255 steps; the exact way stays where a step decides something (the alpha test's edge, the sphere map).
+  Alternate frames of the same race (`HP2_PERFAB=1`, `HP2_ABFRAG=<old shader>`), new and old ms: 7.3 and 32.2, 8.3 and 14.5, 13.7 and
+  34.4, 5.5 and 19.5, 3.0 and 6.5. Pixels: 94.3 % the same, 5.5 % off by 1 of 255, none by more than 5.
+- **Forward and back.** `PrepareRealTimestep` makes a race's step from the main loop's last turn and rounds a short one up to 1/60 s. At
+  30 FPS no turn is short; at 60 every second one is, by a hair (12 ms, then 21), so the race ran 3 to 8 % fast, by fits.
+  `even_step.h`: the mean of the last eight turns, balanced against what the game took of the time that passed. The game counts the
+  EE's 294.912 MHz as 300 and corrects it by 1.0167 (gp-29432) with a remainder (gp-19584): the evening is done in the time after both.
+  Measured over 5 s stretches: 1.08 of real time before, 1.004 now. Recordings carry their steps: the demo gate is not touched.
+- **Pictures at even times.** At 60 and 30 a picture went to the screen when it was ready, 10 to 23 ms after the last, and stood for one
+  refresh of a 120 Hz screen or for three. Now they go by the clock that the rates above 60 had. How far the race on the screen is
+  off an even motion (`<trace>.shown`, the window system's times): at 60 about 3.3 ms before and 2.0 now, at 30 4.4 and 2.5; at 120
+  6.2 and 1.4, with 72 and 116 pictures a second. The runs were on a Mac with other work, so take them as sizes, not as exact values.
+- **Tried and left out:** giving each picture a time to appear (`VK_GOOGLE_display_timing`): little gain for up to a refresh of delay.
+- **Checked:** the demo gate 5 of 5; the update from a 0.2.0 folder, Stop, Rebuild and Remove with the installer from the DMG.
+
 ## Pitfalls (each cost a run)
 - **Symlinked game folder:** `disc.cpp`'s `recursive_directory_iterator` doesn't follow a symlinked `NFSHP2`; use APFS clones
   (`cp -Rc`).

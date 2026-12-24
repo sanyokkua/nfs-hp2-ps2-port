@@ -47,8 +47,12 @@ You need an **Apple Silicon Mac with macOS 15 or newer** and your own disc image
 4. **Choose your disc image.** The installer checks it (the program `SLUS_203.62` must be the USA release's), copies the game's
    files (2.9 GB) into `~/Library/Application Support/NFS Hot Pursuit 2`, translates the game's program to C++ and compiles it. On
    an M1 Pro that takes under a minute, once. A window shows how far it is.
-5. **NFS Hot Pursuit 2** is put in Applications (in `~/Applications` when Applications isn't writable) and opens. Play it from
-   there. You can delete the disc image and the installer afterwards; opening the installer again offers Play or Rebuild.
+5. **NFS Hot Pursuit 2** is put in Applications (in `~/Applications` when Applications isn't writable). Play it from there. You can
+   delete the disc image and the installer afterwards. The installer lets you choose other places for the app, the game's files,
+   the saves and the logs.
+
+**Updating from 0.2.0:** open the new installer. It finds the game and offers **Rebuild**: your settings and saves stay, and the
+disc image isn't needed. Opened again, the installer also offers **Remove**, which keeps your saves unless you tick them.
 
 ### Controls
 
@@ -64,26 +68,26 @@ R reset; the driving keys can be changed in the settings menu (Controls).
 | | Controller | Keyboard and mouse |
 |---|---|---|
 | Open and close | **Back + Start** together | **F1** (on a MacBook **fn+F1**, unless the F-keys are set as standard keys) or **Cmd+,** |
-| Choose a setting | D-pad or left stick up/down | arrows up/down, or the mouse |
-| Change it | D-pad or left stick left/right, **A** | arrows left/right, Enter, or click the arrows |
-| Change page | **LB / RB** | Q / E, Tab |
-| Close | **B** | Esc |
+| Move | D-pad or left stick | arrows, or the mouse |
+| Change a setting | left/right, or **A** | left/right, Enter, or click its arrows |
+| To the sections, to Exit and Close | **LB / RB** | Q / E |
+| Back, then close | **B** | Esc |
 
-While the menu is open the game gets no input. Under the list, the chosen setting says what it does and where you will see it.
-At the bottom: **Reset page**, **Close** and **Quit Game**. Every change applies at once and is saved in `hp2.ini`.
+While the menu is open the game gets no input. Beside the list, the chosen setting says what it does, where you will see it and what
+to watch out for. **Exit Game** and **Close Menu** are at the bottom. Every change applies at once and is saved in `hp2.ini`.
 
-| Page | Settings |
+| Section | Settings |
 |---|---|
-| Display | Window or full screen; aspect ratio (4:3 as on the PS2, your screen's shape, 16:10, 16:9, 21:9, with black bars where the screen differs); resolution (only sizes of that shape that fit your screen, Screen the sharpest); render scale (above 100% the picture is drawn larger than the screen and scaled down: the row shows how high it is drawn); VSync; frame rate (30 as on the PS2, 60, 120 and more); frames per second counter |
-| Graphics | draw distance, level of detail, reflections, shadows, particles, anti-aliasing, anisotropic filtering, ambient occlusion, dithering, brightness, contrast, gamma |
-| Audio | master volume (the game's own sliders are in its Options > Audio) |
-| Controls | the driving keys, the stick's dead zone, steering, button icons, player 2's controller |
-| Game | language, the developers' debug menu (in the pause menu), the game's cheats (effects, cars, cop cars, tracks), the logs folder, about |
+| Graphics | Window; Aspect Ratio (4:3 as on the PS2, your screen's shape, 16:10, 16:9, 21:9, with black bars where the screen differs); Resolution; Render Scale (above 100% the picture is drawn larger than the screen and scaled down); VSync; Frame Rate (30 as on the PS2, 60, 120 and more); Show FPS; Draw Distance; Level of Detail; Reflections; Shadows; Particles; Anti-aliasing; Anisotropic Filtering; Ambient Occlusion; Dithering; Brightness; Contrast; Gamma |
+| Sound | Master Volume (the game's own sliders are in its Options > Audio) |
+| Controls | the driving keys, Stick Dead Zone, Steering, Button Icons, Player 2 |
+| Tweaks | the developers' Debug Menu (in the pause menu), the game's cheats: Effects, Cars, Cop Cars, Tracks |
+| Other | Language, the game's folders, about |
 
 ### Saving and quitting
 
 The game saves the way it does on a PS2: to its memory card, from its menus (Options > Load/Save, and when it asks). The card is
-`saves/` in your folder. To quit: **Exit** in the main menu, **Quit Game** in the settings menu (both ask first), **Cmd+Q**, or
+`saves/` in your folder. To quit: **Exit** in the main menu, **Exit Game** in the settings menu (both ask first), **Cmd+Q**, or
 close the window; the game's progress is written to the card first. **Cmd+Enter** or **Cmd+F** switches full screen.
 
 ### Your files
@@ -97,8 +101,9 @@ Everything is in `~/Library/Application Support/NFS Hot Pursuit 2/`:
 | `saves/` | the memory card (`save.dat`) |
 | `logs/` | `hp2.log` (the last five runs) and `install.log` |
 
-To remove the game, delete **NFS Hot Pursuit 2** from Applications and this folder. Version 0.1.0's files (`hp2.ini` at the top,
-PC Profiles in `saves/<name>/`) are moved on the first start: the last profile's save becomes the memory card.
+The installer also writes `install.json` (what it made, for Rebuild and Remove) and `paths.ini` (where the folders are). To remove the
+game, open the installer and choose **Remove**. Version 0.1.0's files (`hp2.ini` at the top, PC Profiles in `saves/<name>/`) are moved
+on the first start: the last profile's save becomes the memory card.
 
 ## Screenshots
 
@@ -144,7 +149,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    subgraph mac["Mac host (engine/src/mac, engine/src/overlay)"]
+    subgraph mac["Mac host (engine/src/mac, overlay)"]
         EV["main thread: window, keyboard,<br/>mouse, controllers (SDL3)"]
         MENU["settings menu (Dear ImGui)"]
         PLAYER["player folder, hp2.ini"]
@@ -169,10 +174,12 @@ flowchart TB
 
 | Folder | What |
 |---|---|
-| `engine/` | everything the game is built from: nfshp2-port-win's runtime (`recomp/runtime/`), translator (`tools/recomp/`) and data, the Mac host (`src/mac/`), the settings menu (`src/overlay/`), Dear ImGui and the font (`third_party/`) |
-| `installer/`, `mac/` | the installer app and the scripts it runs on the player's Mac (import, build, app) |
-| `tools/` | for developers: dependencies, release build, the demo check, play, the installer DMG, publish check |
-| `tests/` | `dmg_no_game_code.sh`: the DMG holds no game code or data |
+| `engine/` | nfshp2-port-win's runtime (`recomp/runtime/`), translator (`tools/recomp/`) and data, and the Mac host (`src/mac/`) |
+| `overlay/`, `installer/` | the settings menu and the installer app, shared with the other ports: they come from the [porting kit](https://github.com/sanyokkua/porting-kit) (`kit.lock`, `tools/kit_check.py`) and are not changed here |
+| `games/hp2/` | this game's part of them: its facts (`game.json`), its settings rows (`options.cpp`), tests |
+| `mac/` | the scripts the installer runs on the player's Mac (disc check, copy, build, app) |
+| `tools/` | for developers: dependencies, release build, the demo check, play, the installer DMG, measuring, publish check |
+| `tests/` | tests of the scripts, and `dmg_no_game_code.sh`: the DMG holds no game code or data |
 | `docs/` | how the port was made, how `engine/` was put together (`upstream-patches/`), screenshots |
 
 Everything the port is built from is in this repository; nothing is downloaded at build time but SDL's pinned source. The
@@ -183,7 +190,7 @@ repository and the DMG hold no game files and no translated code.
 ```sh
 brew install cmake ninja glslang molten-vk
 tools/install_disc.sh <your .iso>     # game/extracted: NFSHP2/ + data/SLUS_203.62
-tools/build_deps.sh                   # SDL3 (macOS 15+), MoltenVK, Vulkan headers -> build/deps
+tools/deps.sh                         # SDL3 (macOS 15+), MoltenVK, Vulkan headers -> build/deps
 tools/build_release.sh                # translate (engine/work) + build -> build/release/hp2, hp2_headless
 tools/demo_check.sh build/release/hp2_headless   # the 5 demo races replay bit-exact (about 4 minutes)
 tools/play.sh                         # play this build (its own player folder)
@@ -194,8 +201,10 @@ tools/make_dmg.sh                     # the installer DMG, checked by tests/dmg_
 folder), `HP2_PC_MENUS=1` (nfshp2-port-win's PC menus instead of the PS2's), `HP2_NATIVESHOT=<path%03d.bmp>` with
 `HP2_NATIVESHOTN=<frames>` (frame dumps), `HP2_NATIVELOG=1` (renderer log), `HP2_DEMOREPLAY=<1..5>` with `HP2_DEMOQUIT=1` (play a
 demo recording and check it), `HP2_KEYSCRIPT=<file>` (scripted keys), `HP2_OVERLAY_SCRIPT="<s>:open,<s>:next,..."` with
-`HP2_OVERLAY_SHOT=<prefix>` (scripted settings-menu steps and screenshots). The installer: `HP2_IMPORT_ISO=<iso>`,
-`HP2_INSTALL_DIR=<folder>`, `HP2_NO_UI=1`.
+`HP2_OVERLAY_SHOT=<prefix>` (scripted settings-menu steps and screenshots). `HP2_PRESENTTRACE=<file>` writes every picture's times
+(`tools/motion_report.py` reads it: pictures a second, how evenly the race moves). `HP2_RAWSTEP=1` and `HP2_NOPACE=1` switch 0.3.0's
+even steps and even pictures off, to compare. The installer without a window: `HP2_NO_UI=1` with `HP2_ACTION=install|rebuild|remove`,
+`HP2_IMPORT_ISO=<iso>`, `HP2_INSTALL_DIR=<folder>`.
 
 ## Thanks
 

@@ -2,7 +2,15 @@
 
 ## 0.3.0 (unreleased)
 
-- Nothing yet.
+- **Smoother races:** a race's clock was up to 8 % fast at 60 FPS and more, and by fits, so the car seemed to surge and fall back. Its
+  steps are now even and add up to real time (lap times at 60 FPS are a little longer than in 0.2.0 for it, as at 30), and at 30 and
+  60 FPS the pictures come at even times.
+- **Faster with much smoke and fire:** drawing the scene costs the graphics chip a third to a half of what it did. The picture is the
+  same but for a step of brightness here and there (of 255).
+- **New settings menu**, the same as in the other ports: sections on the left, plain help beside each setting. Every setting of 0.2.0 is
+  in it, and your `hp2.ini` is used as it is.
+- **New installer**, the same as in the other ports: choose where things go, stop at any time (what was there before stays), Rebuild
+  and Remove. It updates 0.2.0 and keeps settings and saves.
 
 ## 0.2.0 (2026-11-19)
 

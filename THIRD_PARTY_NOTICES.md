@@ -10,8 +10,8 @@ NFS Hot Pursuit 2 for Mac (GPL-3.0-or-later, `LICENSE`) is built on the work bel
 | [PCSX2](https://github.com/PCSX2/pcsx2) | the EE's float model that upstream's `eefloat.h` follows | upstream's sources | GPL-3.0-or-later |
 | [NFSU2Deadware](https://github.com/LeoDeadware/NFSU2Deadware) by LeoDeadware | the installer's pattern: CLT check, progress window, no-game-code test | `installer/`, `tests/dmg_no_game_code.sh` | MIT |
 | [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez et al. | the renderer's SMAA anti-aliasing (upstream's) | `engine/recomp/runtime/smaa/`, `shaders/smaa/` | MIT |
-| [Dear ImGui](https://github.com/ocornut/imgui) 1.92.9 by Omar Cornut | draws the settings overlay | `engine/third_party/imgui/` | MIT |
-| [Roboto](https://fonts.google.com/specimen/Roboto) by Google | the settings overlay's font | `engine/third_party/fonts/` | Apache-2.0 |
+| [Dear ImGui](https://github.com/ocornut/imgui) 1.92.9 by Omar Cornut | draws the settings overlay | `overlay/third_party/imgui/` | MIT |
+| [Roboto](https://fonts.google.com/specimen/Roboto) by Google | the settings overlay's font | `overlay/fonts/` | Apache-2.0 |
 | [SDL3](https://github.com/libsdl-org/SDL) 3.4.16 | window, input, gamepads, sound | `libSDL3.0.dylib`, headers | Zlib |
 | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) | Vulkan on Metal | `libMoltenVK.dylib` | Apache-2.0 |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) 1.4.357.0 | Vulkan's headers | headers | Apache-2.0 / MIT |
