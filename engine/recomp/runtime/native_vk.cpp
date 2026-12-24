@@ -20,26 +20,13 @@
 extern FILE *g_hle_log;
 
 #define VK_NO_PROTOTYPES
-#ifdef _WIN32
-#define VK_USE_PLATFORM_WIN32_KHR
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#else
 #include <dlfcn.h>
 #include "win32_lite.h"
-#ifdef __APPLE__
 #define VK_USE_PLATFORM_METAL_EXT
 #include "host_mac.h"       // the window's CAMetalLayer, its size in pixels, the screen's refresh rate (mac/host_sdl.cpp)
-#endif
-#endif
 #include <vulkan/vulkan.h>
-#ifndef _WIN32
 #define VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME "VK_EXT_full_screen_exclusive"   // a Windows extension: never listed here
-#endif
-#ifdef __APPLE__
 #include "overlay.h"        // the Mac's settings menu, drawn on the window's image last (overlay/vulkan/overlay_vulkan.cpp)
-#endif
 
 static const uint32_t kVert[] =
 #include "native.vert.spv.h"
@@ -1143,43 +1130,20 @@ static bool setup_resources();
 // The window's surface (the first one and one made again after it was lost)
 static bool make_window_surface(VkInstance inst, VkSurfaceKHR *out)
 {
-#ifdef _WIN32
-    auto make_surface = (PFN_vkCreateWin32SurfaceKHR)gipa(inst, "vkCreateWin32SurfaceKHR");
-    VkWin32SurfaceCreateInfoKHR surf = {VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
-    surf.hinstance = GetModuleHandleA(nullptr);
-    surf.hwnd = (HWND)window_handle();
-    return surf.hwnd && make_surface && !make_surface(inst, &surf, nullptr, out);
-#elif defined(__APPLE__)
     auto make_surface = (PFN_vkCreateMetalSurfaceEXT)gipa(inst, "vkCreateMetalSurfaceEXT");
     VkMetalSurfaceCreateInfoEXT surf = {VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT};
     surf.pLayer = (const CAMetalLayer *)host_metal_layer();
     return surf.pLayer && make_surface && !make_surface(inst, &surf, nullptr, out);
-#else
-    return false;
-#endif
 }
 
 // the window's drawable area in pixels
 static void window_pixels(int &w, int &h)
 {
-#ifdef _WIN32
-    RECT r = {};
-    GetClientRect((HWND)window_handle(), &r);
-    w = r.right, h = r.bottom;
-#elif defined(__APPLE__)
     host_view_pixels(w, h);
-#else
-    w = h = 0;
-#endif
 }
 
 static bool setup()
 {
-#ifdef _WIN32
-    HMODULE lib = LoadLibraryA("vulkan-1.dll");
-    if (!lib) return false;
-    gipa = (PFN_vkGetInstanceProcAddr)(void *)GetProcAddress(lib, "vkGetInstanceProcAddr");
-#elif defined(__APPLE__)
     // MoltenVK itself (the app's Frameworks, then the system's), else a Vulkan loader that finds it
     void *lib = nullptr;
     for (const char *name : {"@executable_path/../Frameworks/libMoltenVK.dylib", "libMoltenVK.dylib", "/opt/homebrew/lib/libMoltenVK.dylib",
@@ -1187,12 +1151,6 @@ static bool setup()
         if ((lib = dlopen(name, RTLD_NOW | RTLD_LOCAL))) break;
     if (!lib) return false;
     gipa = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
-#else
-    void *lib = dlopen("libvulkan.so.1", RTLD_NOW);
-    if (!lib) lib = dlopen("libvulkan.so", RTLD_NOW);
-    if (!lib) return false;
-    gipa = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
-#endif
     if (!gipa) return false;
     vkCreateInstance = (PFN_vkCreateInstance)gipa(nullptr, "vkCreateInstance");
     VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
@@ -1210,13 +1168,7 @@ static bool setup()
             if (!strcmp(ext[i].extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME)) caps2 = true;
             else if (!strcmp(ext[i].extensionName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) portability = true;
     }
-#ifdef _WIN32
-    const char *window_surface = VK_KHR_WIN32_SURFACE_EXTENSION_NAME;
-#elif defined(__APPLE__)
     const char *window_surface = VK_EXT_METAL_SURFACE_EXTENSION_NAME;
-#else
-    const char *window_surface = VK_KHR_SURFACE_EXTENSION_NAME;
-#endif
     std::vector<const char *> instance_extensions = {VK_KHR_SURFACE_EXTENSION_NAME, window_surface};
     if (caps2) instance_extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
     // a loader in front of MoltenVK lists it only when asked for the "portability" drivers
@@ -1291,9 +1243,7 @@ static bool setup()
         for (uint32_t i = 0; i < en; i++)
             if (!strcmp(ext[i].extensionName, VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME)) exclusive_ext = true;
             else if (!strcmp(ext[i].extensionName, "VK_KHR_portability_subset")) portability_subset = true;
-#ifdef __APPLE__
             else if (!strcmp(ext[i].extensionName, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME)) g.shown_times = getenv("HP2_PRESENTTRACE") != nullptr;
-#endif
     }
     g.no_exclusive = caps2 && exclusive_ext && !getenv("HP2_EXCLUSIVE");    // HP2_EXCLUSIVE: the driver's own choice, as before, for comparing
     float prio = 1;
@@ -3291,9 +3241,7 @@ static void make_swapchain(int w, int h)
     g.swap_cw = w, g.swap_ch = h;
     g.swap_stale = g.swap_check = false;
     auto drop = [] {
-#ifdef __APPLE__
         overlay_vulkan_swapchain_gone();    // its views of the images go first (the device is idle)
-#endif
         if (g.swapchain) vkDestroySwapchainKHR(g.dev, g.swapchain, nullptr);
         g.swapchain = VK_NULL_HANDLE;
         g.swap_images.clear();
@@ -3351,11 +3299,6 @@ static void make_swapchain(int w, int h)
         }
     }
     VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
-#ifdef _WIN32
-    VkSurfaceFullScreenExclusiveInfoEXT exclusive = {VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT};
-    exclusive.fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
-    if (g.no_exclusive) ci.pNext = &exclusive;
-#endif
     ci.surface = g.surface;
     ci.minImageCount = caps.minImageCount + 1;
     if (caps.maxImageCount && ci.minImageCount > caps.maxImageCount) ci.minImageCount = caps.maxImageCount;
@@ -3367,10 +3310,8 @@ static void make_swapchain(int w, int h)
                           std::clamp((uint32_t)h, caps.minImageExtent.height, caps.maxImageExtent.height)};
     ci.imageArrayLayers = 1;
     ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-#ifdef __APPLE__
     // the settings menu draws on the image (a render pass), and its test shot reads it back: where the surface has them
     ci.imageUsage |= caps.supportedUsageFlags & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-#endif
     ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     ci.preTransform = caps.currentTransform;
     ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -3606,13 +3547,11 @@ static void blit_to_window(VkImage image, const NativeFrame &frame)
     if (g_cfg.show_fps) draw_fps(image, {bx, by, bw, bh});
     after_write();
     draw_notice(image, bx + bw, by + bh, kFpsBytes / 2);
-#ifdef __APPLE__
     {   // the settings menu over all of it. Every frame: it takes its input here too, and draws nothing while it is closed
         const OverlayVulkan ov = {gipa, g.instance, g.phys, g.dev, g.family, g.queue};
         overlay_present_vulkan(&ov, g.cmd, image, g.swap_format, (uint32_t)g.swap_w, (uint32_t)g.swap_h, g.swap_usage,
                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     }
-#endif
     image_barrier(image, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
 }
@@ -3959,17 +3898,7 @@ int native_vk_screen_hz()
     if (now - looked < 1000 && looked) return hz;
     looked = now ? now : 1;
     hz = 0;
-#ifdef _WIN32
-    MONITORINFOEXA mi = {};
-    mi.cbSize = sizeof mi;
-    DEVMODEA dm = {};
-    dm.dmSize = sizeof dm;
-    if (window_handle() && GetMonitorInfoA(MonitorFromWindow((HWND)window_handle(), MONITOR_DEFAULTTONEAREST), &mi) &&
-        EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm))
-        hz = (int)dm.dmDisplayFrequency;
-#elif defined(__APPLE__)
     hz = host_refresh_hz();
-#endif
     if (hz <= 1) hz = 0;                    // 0 or 1: the screen's default
     return hz;
 }
@@ -4095,7 +4024,6 @@ bool native_vk_draw(NativeFrame &frame)
             g_pic_f = 1.0f, g_between = false, g_pic_last = true;
         } else {
             next_f = 0;
-#ifdef __APPLE__
             // A race's frames, 60 or 30 a second, on the same clock. Given to the screen as they were ready, 10 to 23 ms after the last at
             // 60, they stood there for one refresh of a 120 Hz screen, or for three, and the race moved by fits. HP2_NOPACE=1: so again
             static const bool at_once = getenv("HP2_NOPACE") != nullptr;
@@ -4104,7 +4032,6 @@ bool native_vk_draw(NativeFrame &frame)
                 QueryPerformanceFrequency(&f);
                 wait_due(due, f.QuadPart / pc_world_rate());
             } else due = 0;
-#endif
             ok = draw_frame(frame, uploaded);
         }
         if (!uploaded) g_native_epoch++;
@@ -4132,7 +4059,6 @@ static void trace_picture(const NativeFrame &frame, bool shown, double game_ms, 
     fputc('\n', f);
 }
 
-#ifdef __APPLE__
 // a picture's place on the world's clock, seconds; 0: no race
 static double world_of(const NativeFrame &frame)
 {
@@ -4154,7 +4080,6 @@ static void pictures_shown(uint32_t id, double world)
     if (past(g.dev, g.swapchain, &n, t) < 0) return;
     for (uint32_t i = 0; i < n; i++) fprintf(f, "%u %.5f %.3f\n", t[i].presentID, worlds[t[i].presentID & 255], (double)t[i].actualPresentTime / 1e6);
 }
-#endif
 
 static bool draw_frame(const NativeFrame &frame, bool &uploaded)
 {
@@ -4166,9 +4091,6 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
         if (!setup()) {
             g.failed = true;
             fprintf(g_hle_log, "native: no Vulkan device\n");
-#ifdef _WIN32
-            MessageBoxA((HWND)window_handle(), "This game needs a graphics card with Vulkan.", "Need for Speed: Hot Pursuit 2", MB_ICONERROR);
-#endif
             return false;
         }
         g.ready = true;
@@ -4597,12 +4519,10 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
         pi.swapchainCount = 1;
         pi.pSwapchains = &g.swapchain;
         pi.pImageIndices = &image;
-#ifdef __APPLE__
         static uint32_t id;
         const VkPresentTimeGOOGLE when = {++id, 0};         // at once: only its number is of use
         VkPresentTimesInfoGOOGLE times = {VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, nullptr, 1, &when};
         if (g.shown_times) pi.pNext = &times, pictures_shown(id, world_of(frame));
-#endif
         VkResult r = vkQueuePresentKHR(g.queue, &pi);
         if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) g.presented++, g_meter.shown(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()), stall_frame();
         swap_said(r, "the frame was not shown");

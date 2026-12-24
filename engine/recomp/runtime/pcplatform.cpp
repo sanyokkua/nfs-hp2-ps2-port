@@ -2,13 +2,8 @@
 //  - the strings: FE_ENGLISH's table is patched as it loads, so every reader gets the new text;
 //  - the button icons: BUTTONSOUT's sheet is repainted with the keys or gamepad buttons bound,
 //    in the game's own FONT_A, whenever the bindings or the device in use change.
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
 #include "win32_lite.h"
 #include "even_step.h"
-#endif
 #include "pclang.h"
 #include "pcmenu.h"
 #include "hw.h"
@@ -846,47 +841,7 @@ void HOOK_GetData__13ReplayManagerii(Ctx &c, void (*orig)(Ctx &))
 // TEMP: HP2_WATCH=<timer>,<hex address>: from the replay step of that timer on, every write to that word of the game's memory and the
 // code that made it (a debug register of the game's thread; the place as an offset into speed.exe, for speed.map)
 static u32 g_watch_addr, g_watch_timer;
-#ifndef _WIN32
 static void watch_step(u32 timer) { g_watch_timer = timer; }   // debug registers: Windows only
-#else
-static LONG CALLBACK watch_hit(EXCEPTION_POINTERS *e)
-{
-    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP || !(e->ContextRecord->Dr6 & 1)) return EXCEPTION_CONTINUE_SEARCH;
-    static int n;
-    if (n++ < 600)
-        fprintf(stderr, "watch: %08x = %08x at +%llx after the step of timer %u\n", g_watch_addr, LW(g_watch_addr),
-                (unsigned long long)(e->ContextRecord->Rip - (DWORD64)GetModuleHandleW(nullptr)), g_watch_timer);
-    e->ContextRecord->Dr6 = 0;
-    return EXCEPTION_CONTINUE_EXECUTION;
-}
-static void watch_step(u32 timer)
-{
-    static const char *const want = getenv("HP2_WATCH");
-    static bool armed;
-    g_watch_timer = timer;
-    if (!want || armed || (u32)strtoul(want, nullptr, 10) != timer) return;
-    const char *comma = strchr(want, ',');
-    if (!comma) return;
-    armed = true;
-    g_watch_addr = (u32)strtoul(comma + 1, nullptr, 16);
-    AddVectoredExceptionHandler(1, watch_hit);
-    HANDLE me = nullptr;                            // a thread's registers are set from another, while it is stopped
-    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &me, 0, FALSE, DUPLICATE_SAME_ACCESS);
-    HANDLE helper = CreateThread(nullptr, 0, [](void *h) -> DWORD {
-        SuspendThread((HANDLE)h);
-        CONTEXT cx = {};
-        cx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
-        cx.Dr0 = (DWORD64)host(g_watch_addr);
-        cx.Dr7 = 1 | (1 << 16) | (3 << 18);         // the first register, on a write, four bytes
-        const BOOL ok = SetThreadContext((HANDLE)h, &cx);
-        ResumeThread((HANDLE)h);
-        return ok;
-    }, me, 0, nullptr);
-    WaitForSingleObject(helper, INFINITE);
-    CloseHandle(helper), CloseHandle(me);
-    fprintf(stderr, "watch: armed on %08x at timer %u\n", g_watch_addr, timer);
-}
-#endif
 
 void HOOK_VerifyDebugChecksums__5World(Ctx &c, void (*orig)(Ctx &))
 {
@@ -1047,7 +1002,6 @@ void HOOK_BeginRead__10QueuedFile(Ctx &c, void (*orig)(Ctx &))
 // (gp-19584): the evening is done in the time after both.
 void HOOK_PrepareRealTimestep__Ff(Ctx &c, void (*orig)(Ctx &))
 {
-#ifdef __APPLE__
     static const bool raw = getenv("HP2_RAWSTEP") != nullptr;
     static EvenStep even;
     if (!raw && pc_racing()) {
@@ -1060,7 +1014,6 @@ void HOOK_PrepareRealTimestep__Ff(Ctx &c, void (*orig)(Ctx &))
         return;
     }
     even = EvenStep();
-#endif
     orig(c);
 }
 
@@ -1090,59 +1043,12 @@ void HOOK_bGetTickerDifference__FUiUi(Ctx &c, void (*orig)(Ctx &))
         if (left > 0.0025f && left < 1.0f) Sleep(1);
     }
 }
-#ifdef EE_COUNT
-uint64_t g_ee_count[8];
-// where the divisions and multiplications outside the world's step are made: return addresses, the most frequent to the log
-static bool g_in_step;
-static struct Site { void *at; uint64_t n; } g_sites[2][65536];
-__attribute__((noinline)) void ee_count_site(int kind)
-{
-    if (g_in_step) return;
-    void *ra = __builtin_return_address(0);
-    Site &e = g_sites[kind][((uintptr_t)ra * 0x9E3779B97F4A7C15ull) >> 48];
-    if (e.at != ra) e.at = ra, e.n = 0;
-    e.n++;
-}
-static void ee_sites_log()
-{
-    for (int kind = 0; kind < 2; kind++)
-        for (int k = 0; k < 12; k++) {
-            Site *best = nullptr;
-            for (Site &e : g_sites[kind])
-                if (e.n && (!best || e.n > best->n)) best = &e;
-            if (!best) break;
-            fprintf(g_hle_log, "site: %s at image + %llx: %llu\n", kind ? "mul" : "div", (unsigned long long)((uintptr_t)best->at - (uintptr_t)GetModuleHandleA(nullptr)), (unsigned long long)best->n);
-            best->n = 0;
-        }
-    memset(g_sites, 0, sizeof g_sites);
-}
-#endif
 void HOOK_DoTimestep__5Worldf(Ctx &c, void (*orig)(Ctx &))
 {
     const double t0 = now_ms();
     Phase timed(PH_WORLD_REST);
-#ifdef EE_COUNT
-    uint64_t at_entry[8];
-    memcpy(at_entry, g_ee_count, sizeof at_entry);
-    g_in_step = true;
-#endif
     orig(c);
     g_t_dotimestep += now_ms() - t0;
-#ifdef EE_COUNT
-    g_in_step = false;
-    if ((g_t_steps + 1) % 900 == 0) ee_sites_log();
-    {
-        static uint64_t in_step[8], before[8];
-        for (int i = 0; i < 8; i++) in_step[i] += g_ee_count[i] - at_entry[i];
-        if ((g_t_steps + 1) % 300 == 0) {
-            fprintf(g_hle_log, "count: a step: add %.0f mul %.0f div %.0f sqrt %.0f add4 %.0f mul4 %.0f recurrences %.0f; outside the step, a step: add %.0f mul %.0f div %.0f sqrt %.0f add4 %.0f mul4 %.0f\n",
-                    in_step[0] / 300.0, in_step[1] / 300.0, in_step[2] / 300.0, in_step[3] / 300.0, in_step[4] / 300.0, in_step[5] / 300.0, in_step[6] / 300.0,
-                    (g_ee_count[0] - before[0] - in_step[0]) / 300.0, (g_ee_count[1] - before[1] - in_step[1]) / 300.0, (g_ee_count[2] - before[2] - in_step[2]) / 300.0,
-                    (g_ee_count[3] - before[3] - in_step[3]) / 300.0, (g_ee_count[4] - before[4] - in_step[4]) / 300.0, (g_ee_count[5] - before[5] - in_step[5]) / 300.0);
-            for (int i = 0; i < 8; i++) before[i] = g_ee_count[i], in_step[i] = 0;
-        }
-    }
-#endif
     if (++g_t_steps % 300 == 0 && diag_on()) {
         fprintf(g_hle_log, "timing: %u steps: GetTimestep %.2f ms a step, DoTimestep %.2f ms a step\n", g_t_steps, g_t_gettimestep / 300, g_t_dotimestep / 300);
         fflush(g_hle_log);

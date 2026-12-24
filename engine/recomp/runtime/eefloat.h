@@ -28,9 +28,6 @@
 #include <cmath>
 #include <atomic>
 #include "eefloat_soft.h"
-#if defined(__SSE2__)
-#include <emmintrin.h>
-#endif
 
 // ps2.cpp: the multiplier's correction where the first mantissa's low 16 bits are 0, a bit for each pattern of the second's low 16 bits
 // (ee_float_init fills it from the model); the last divisions and roots that took the recurrence, by their operands' bits
@@ -50,13 +47,7 @@ extern EeSqrtEntry g_ee_sqrt_cache[4096];
 extern uint8_t g_ee_recip_up[1 << 20], g_ee_sqrt_up[1 << 21];
 extern std::atomic<bool> g_ee_tables;
 // TEMP (-DEE_COUNT): how many of each a world step makes: add, mul, div, sqrt, add4, mul4, div by recurrence
-#ifdef EE_COUNT
-extern uint64_t g_ee_count[8];
-#define EE_N(i) (g_ee_count[i]++)
-void ee_count_site(int kind);
-#else
 #define EE_N(i) ((void)0)
-#endif
 
 static inline uint32_t ee_bits(float f)
 {
@@ -98,64 +89,7 @@ static inline float ee_add_fast(float a, float b)
 // multiplier and the recurrences below), what differs counted and the first written down (ee_check_report, ps2.cpp), and the model's
 // result returned. A replay that stays in step so, and does not without, says the difference is in one of these. Kinds: 0 add, 1 mul,
 // 2 div, 3 sqrt, 4 a lane of add4, 5 a lane of mul4.
-#ifdef EE_CHECK
-void ee_check_report(int kind, uint32_t a, uint32_t b, uint32_t fast, uint32_t model);
-// HP2_EECHK (default 7): 1 the model's values past the host's range are kept (exponent 255: the EE has no infinity, they are numbers),
-// 2 compares, max and min as the EE's (by sign and magnitude, whatever the exponent), 4 the model's sign of a zero
-extern int g_ee_chk;
-// PCSX2's PS2Float::Add: an operand of exponent 0 is nothing (the other comes back; two give a zero, signed as the larger), else the
-// smaller loses its low bits and DoAdd sums the mantissas
-static inline uint32_t ee_ref_add(uint32_t a, uint32_t b)
-{
-    int ea = a >> 23 & 255, eb = b >> 23 & 255;
-    if (!ea || !eb) {
-        if (ea) return a;
-        if (eb) return b;
-        const uint32_t ma = a & 0x7fffffff, mb = b & 0x7fffffff;
-        if (!ma && !mb) return a & b & 0x80000000u;
-        return (ma >= mb ? a : b) & 0x80000000u;
-    }
-    int d = ea - eb;
-    if (d > 0 && d < 25) b &= 0xffffffffu << (d - 1);
-    else if (d < 0 && d > -25) a &= 0xffffffffu << (-d - 1);
-    if (d < 0) { uint32_t t = a; a = b; b = t; ea = a >> 23 & 255; eb = b >> 23 & 255; d = -d; }
-    if (d >= 25) return a;
-    const int rm = 6;
-    const uint32_t s1 = (uint32_t)((int32_t)a >> 31), s2 = (uint32_t)((int32_t)b >> 31);
-    const int32_t m1 = (int32_t)((((a & 0x7fffff) | 0x800000) ^ s1) - s1), m2 = (int32_t)((((b & 0x7fffff) | 0x800000) ^ s2) - s2);
-    const int32_t man = (int32_t)((uint32_t)m1 << rm) + ((int32_t)((uint32_t)m2 << rm) >> d);
-    const int32_t am = man < 0 ? -man : man;
-    if (!am) return 0;
-    int e = ea - rm, msb = 31;
-    while (!((uint32_t)am >> msb & 1)) msb--;
-    e += msb - 23;
-    const uint32_t mant = msb >= 23 ? ((uint32_t)am >> (msb - 23)) : ((uint32_t)am << (23 - msb));
-    if (e > 255) return man < 0 ? 0xffffffff : 0x7fffffff;
-    if (e < 1) return (uint32_t)(man < 0) << 31;
-    return ((uint32_t)man & 0x80000000u) | (uint32_t)e << 23 | (mant & 0x7fffff);
-}
-// what the wrappers give back: the fast one's where the model agrees or the kind of difference is switched off, else the model's
-static inline float ee_checked(int kind, uint32_t a, uint32_t b, float fast, uint32_t model)
-{
-    if (ee_bits(fast) == model) return fast;
-    const bool big = (a & 0x7f800000u) == 0x7f800000u || (b & 0x7f800000u) == 0x7f800000u || (model & 0x7f800000u) == 0x7f800000u;
-    const bool zero = !((ee_bits(fast) | model) & 0x7fffffffu);
-    ee_check_report(kind, a, b, ee_bits(fast), model);
-    if (big) return g_ee_chk & 1 ? ee_float(model) : fast;
-    if (zero) return g_ee_chk & 4 ? ee_float(model) : fast;
-    return ee_float(model);
-}
-// the EE's compare: sign and magnitude as integers
-static inline int ee_cmp(float a, float b)
-{
-    const uint32_t x = ee_bits(a), y = ee_bits(b);
-    const int32_t p = x >> 31 ? -(int32_t)(x & 0x7fffffff) : (int32_t)(x & 0x7fffffff), q = y >> 31 ? -(int32_t)(y & 0x7fffffff) : (int32_t)(y & 0x7fffffff);
-    return p < q ? -1 : p > q;
-}
-static inline float ee_add(float a, float b) { return ee_checked(0, ee_bits(a), ee_bits(b), ee_add_fast(a, b), ee_ref_add(ee_bits(a), ee_bits(b))); }
-#else
 static inline float ee_add(float a, float b) { return ee_add_fast(a, b); }
-#endif
 
 static inline float ee_sub(float a, float b) { return ee_add(a, ee_float(ee_bits(b) ^ 0x80000000u)); }
 
@@ -237,9 +171,6 @@ static inline float ee_mul_slow(uint32_t x, uint32_t y, float r)
 static inline float ee_mul_fast(float a, float b)
 {
     EE_N(1);
-#ifdef EE_COUNT
-    ee_count_site(1);
-#endif
     const float r = fclamp(ee_hmul(a, b));
 #ifndef EE_HOST_MUL
     const uint32_t x = ee_bits(a), y = ee_bits(b);
@@ -249,23 +180,7 @@ static inline float ee_mul_fast(float a, float b)
     return r;
 }
 
-#ifdef EE_CHECK
-static inline uint32_t ee_ref_mul(uint32_t a, uint32_t b)
-{
-    const uint32_t ea = a >> 23 & 255, eb = b >> 23 & 255;
-    if (!ea || !eb) return (a ^ b) & 0x80000000u;
-    const uint32_t ma = (a & 0x7fffff) | 0x800000, mb = (b & 0x7fffff) | 0x800000;
-    int32_t e = (int32_t)ea + (int32_t)eb - 127;
-    uint32_t m = (uint32_t)(ee_mul_mantissa(ma, mb) >> 23);
-    if (m > 0xffffff) m >>= 1, e++;
-    if (e > 255) return ((a ^ b) & 0x80000000u) | 0x7fffffff;
-    if (e < 1) return (a ^ b) & 0x80000000u;
-    return ((a ^ b) & 0x80000000u) | (uint32_t)e << 23 | (m & 0x7fffff);
-}
-static inline float ee_mul(float a, float b) { return ee_checked(1, ee_bits(a), ee_bits(b), ee_mul_fast(a, b), ee_ref_mul(ee_bits(a), ee_bits(b))); }
-#else
 static inline float ee_mul(float a, float b) { return ee_mul_fast(a, b); }
-#endif
 
 // The divider and the square root: 25 steps of a radix-2 SRT recurrence on a carry-save remainder (PCSX2's, after DOI
 // 10.1109/ARITH.1995.465363), the quotient then cut to 24 bits. Its last digit may leave the quotient above the true one.
@@ -347,9 +262,6 @@ static inline uint32_t ee_past_ulp(double v)
 static inline float ee_div_fast(float a, float b)
 {
     EE_N(2);
-#ifdef EE_COUNT
-    ee_count_site(0);
-#endif
 #ifndef EE_HOST_DIV
     const uint32_t x = ee_bits(a), y = ee_bits(b);
     const uint32_t ex = x >> 23 & 255, ey = y >> 23 & 255;
@@ -403,25 +315,8 @@ static inline float ee_sqrt_fast(float a)
 #endif
 }
 
-#ifdef EE_CHECK
-// PCSX2's PS2Float::Div: nothing over anything is a zero, anything over nothing the largest value; the quotient's exponent may be 255
-static inline uint32_t ee_ref_div(uint32_t x, uint32_t y)
-{
-    const uint32_t sign = (x ^ y) & 0x80000000u, ex = x >> 23 & 255, ey = y >> 23 & 255;
-    if (!ey) return sign | 0x7fffffffu;
-    if (!ex) return sign;
-    const uint32_t r = ee_bits(ee_div_srt(ee_float(0x3f800000u | (x & 0x7fffff)), ee_float(0x3f800000u | (y & 0x7fffff))));
-    const int e = (int)(r >> 23 & 255) + (int)ex - (int)ey;
-    if (e > 255) return sign | 0x7fffffffu;
-    if (e < 1) return sign;
-    return sign | (uint32_t)e << 23 | (r & 0x7fffff);
-}
-static inline float ee_div(float a, float b) { return ee_checked(2, ee_bits(a), ee_bits(b), ee_div_fast(a, b), ee_ref_div(ee_bits(a), ee_bits(b))); }
-static inline float ee_sqrt(float a) { return ee_checked(3, ee_bits(a), 0, ee_sqrt_fast(a), ee_bits(ee_sqrt_srt(a))); }
-#else
 static inline float ee_div(float a, float b) { return ee_div_fast(a, b); }
 static inline float ee_sqrt(float a) { return ee_sqrt_fast(a); }
-#endif
 
 // a / sqrt(|b|), each rounded as the EE has it
 static inline float ee_rsqrt(float a, float b) { return ee_div(a, ee_sqrt(b)); }
@@ -451,38 +346,19 @@ static inline ee_v4f ee_add4_fast(ee_v4f a, ee_v4f b)
 #ifndef EE_HOST_ADD
     ee_v4u x = (ee_v4u)a, y = (ee_v4u)b;
     const ee_v4i d = (ee_v4i)(x >> 23 & 255u) - (ee_v4i)(y >> 23 & 255u);
-#if defined(__SSE2__)
-    // SSE2 has no shift by a count for each lane: the mask ~0 << n is -(2^n), and 2^n comes from the float of that exponent, cut to an
-    // integer. n is |d| - 1 for the smaller operand, 0 for the other; from d = 25 on the float is 2^31 or more (or a NaN), which cuts to
-    // 0x80000000: the mask that leaves the sign alone
-    const ee_v4i ny = (d - 1) & (d > 1), nx = (-d - 1) & (d < -1);
-    const ee_v4i fy = ((ny + 127) << 23) | ((d > 24) & 0x4f000000), fx = ((nx + 127) << 23) | ((d < -24) & 0x4f000000);
-    y &= (ee_v4u)(0 - (ee_v4i)_mm_cvttps_epi32((__m128)fy));
-    x &= (ee_v4u)(0 - (ee_v4i)_mm_cvttps_epi32((__m128)fx));
-#else
     // the shift for the smaller operand: |d| - 1, 31 from 25 on (only its sign left), 0 where it is not the smaller
     const ee_v4i far_y = d > 24, far_x = d < -24, y_small = d > 0, x_small = d < 0;
     const ee_v4u sy = (ee_v4u)((far_y & 31) | (~far_y & y_small & (d - 1)));
     const ee_v4u sx = (ee_v4u)((far_x & 31) | (~far_x & x_small & (-d - 1)));
     y &= ~0u << sy;
     x &= ~0u << sx;
-#endif
     return ee_clamp4(ee_hadd4((ee_v4f)x, (ee_v4f)y));
 #else
     return ee_clamp4(a + b);
 #endif
 }
 
-#ifdef EE_CHECK
-static inline ee_v4f ee_add4(ee_v4f a, ee_v4f b)
-{
-    ee_v4f r = ee_add4_fast(a, b);
-    for (int i = 0; i < 4; i++) r[i] = ee_checked(4, ee_bits(a[i]), ee_bits(b[i]), r[i], ee_ref_add(ee_bits(a[i]), ee_bits(b[i])));
-    return r;
-}
-#else
 static inline ee_v4f ee_add4(ee_v4f a, ee_v4f b) { return ee_add4_fast(a, b); }
-#endif
 
 static inline ee_v4f ee_sub4(ee_v4f a, ee_v4f b) { return ee_add4(a, (ee_v4f)((ee_v4u)b ^ 0x80000000u)); }
 
@@ -511,16 +387,7 @@ static inline ee_v4f ee_mul4_fast(ee_v4f a, ee_v4f b)
     return r;
 }
 
-#ifdef EE_CHECK
-static inline ee_v4f ee_mul4(ee_v4f a, ee_v4f b)
-{
-    ee_v4f r = ee_mul4_fast(a, b);
-    for (int i = 0; i < 4; i++) r[i] = ee_checked(5, ee_bits(a[i]), ee_bits(b[i]), r[i], ee_ref_mul(ee_bits(a[i]), ee_bits(b[i])));
-    return r;
-}
-#else
 static inline ee_v4f ee_mul4(ee_v4f a, ee_v4f b) { return ee_mul4_fast(a, b); }
-#endif
 
 // the multiplier's table, from the model: once, before any of the game's maths
 static inline void ee_float_init()

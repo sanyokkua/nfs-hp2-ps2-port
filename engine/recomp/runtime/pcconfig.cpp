@@ -6,10 +6,6 @@
 #include <cstring>
 #include <mutex>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
 
 PcConfig g_cfg;
 
@@ -173,7 +169,6 @@ std::string pc_key_name(int vk)
         if (s.vk == vk) return s.name;
     if (vk >= 0x60 && vk <= 0x69) return "Num " + std::to_string(vk - 0x60);
     if (vk >= 0x70 && vk <= 0x87) return "F" + std::to_string(vk - 0x6F);
-#ifndef _WIN32
     // no keyboard layout to ask: the US names, as the browser's codes are
     if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) return std::string(1, (char)vk);
     static const struct { int vk; const char *name; } more[] = {
@@ -182,11 +177,6 @@ std::string pc_key_name(int vk)
         {0xDD, "]"}, {0xDE, "'"}};
     for (auto &s : more)
         if (s.vk == vk) return s.name;
-#else
-    char name[64] = {};
-    UINT sc = MapVirtualKeyA((UINT)vk, MAPVK_VK_TO_VSC);
-    if (sc && GetKeyNameTextA((LONG)(sc << 16), name, sizeof name) > 0) return name;
-#endif
     return "Key " + std::to_string(vk);
 }
 
@@ -219,13 +209,6 @@ static std::string ini_path()
 {
     if (const char *e = getenv("HP2_INI")) return e;
     std::string p = "hp2.ini";
-#ifdef _WIN32
-    char exe[MAX_PATH];
-    if (GetModuleFileNameA(nullptr, exe, MAX_PATH)) {
-        p = exe;
-        p = p.substr(0, p.find_last_of("\\/") + 1) + "hp2.ini";
-    }
-#endif
     return p;
 }
 
@@ -292,11 +275,7 @@ static void put_in_place(FILE *f, const std::string &path)
 {
     const bool whole = !fflush(f) && !ferror(f), closed = !fclose(f);
     const std::string fresh = path + ".new";
-#ifdef _WIN32
-    if (whole && closed && MoveFileExA(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
-#else
     if (whole && closed && !rename(fresh.c_str(), path.c_str())) return;
-#endif
     remove(fresh.c_str());
 }
 

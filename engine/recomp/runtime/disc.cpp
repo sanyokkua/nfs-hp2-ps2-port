@@ -20,11 +20,7 @@
 
 #include "host.h"
 
-#ifdef _WIN32
-#define fseek64 _fseeki64
-#else
 #define fseek64 fseeko
-#endif
 
 static const u32 SECTOR = 2048;
 static const u32 FIRST_LSN = 1000;      // not the retail disc's places: nothing may depend on them

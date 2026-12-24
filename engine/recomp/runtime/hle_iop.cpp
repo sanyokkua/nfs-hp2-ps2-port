@@ -654,13 +654,7 @@ void mc_setup()
     if (env) {
         root = env;
     } else {
-#ifdef _WIN32
-        char *exe = nullptr;
-        _get_pgmptr(&exe);
-        root = std::filesystem::path(exe ? exe : "").parent_path() / "saves";
-#else
         root = "saves";
-#endif
     }
     std::error_code ec;
     std::filesystem::create_directories(root, ec);
@@ -813,11 +807,7 @@ void mc_put_time(u32 a, time_t t)
 {
     t += 9 * 3600;
     struct tm tmv;
-#ifdef _WIN32
-    gmtime_s(&tmv, &t);
-#else
     gmtime_r(&t, &tmv);
-#endif
     SB(a, 0);
     SB(a + 1, (u8)tmv.tm_sec);
     SB(a + 2, (u8)tmv.tm_min);

@@ -23,68 +23,11 @@
 #include <condition_variable>
 #include <mutex>
 #include <vector>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
 #include <sys/mman.h>
-#endif
 
-#ifdef HP2_MEM4G
-// An access of the game's code to an address that is not memory, from code that reaches memory with no test: an instruction that
-// recomp/runtime/slow_sites.txt should list. Said before the program dies of it.
-static LONG CALLBACK mem_stray(EXCEPTION_POINTERS *e)
-{
-    const EXCEPTION_RECORD *r = e->ExceptionRecord;
-    if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
-    const uintptr_t at = (uintptr_t)r->ExceptionInformation[1], base = (uintptr_t)g_ram;
-    if (at < base || at - base >= 0x100010000ull) return EXCEPTION_CONTINUE_SEARCH;
-    static bool told;
-    if (!told) {
-        told = true;
-        char text[256];
-        snprintf(text, sizeof text, "memory: the game's code %s %08x, which is not memory, at image + %llx: an instruction for slow_sites.txt",
-                 r->ExceptionInformation[0] == 1 ? "wrote to" : "read", (unsigned)(at - base),
-                 (unsigned long long)((uintptr_t)r->ExceptionAddress - (uintptr_t)GetModuleHandleA(nullptr)));
-        fprintf(stderr, "%s\n", text);
-        fflush(stderr);
-        host_fatal(text);
-    }
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-
-// The 4 GB of the game's addresses (ps2.h). The array is in the image up to guest 0x1200FFFF; of it the hardware's registers lose
-// their access (the VU's memory among them keeps it). What follows the image is reserved up to the end, the scratchpad given memory.
-void mem_reserve()
-{
-    DWORD old;
-    bool ok = ((uintptr_t)g_ram & 4095) == 0;
-    ok = ok && VirtualProtect(g_ram + 0x10000000u, 0x01000000, PAGE_NOACCESS, &old);
-    ok = ok && VirtualProtect(g_ram + 0x11010000u, 0x01000000, PAGE_NOACCESS, &old);
-    const u8 *image = (const u8 *)GetModuleHandleA(nullptr);
-    const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)(image + ((const IMAGE_DOS_HEADER *)image)->e_lfanew);
-    const uintptr_t from = ((uintptr_t)image + nt->OptionalHeader.SizeOfImage + 0xFFFF) & ~(uintptr_t)0xFFFF;
-    const uintptr_t end = (uintptr_t)g_ram + 0x100010000ull;    // and a little past the end, for an access that begins at the last address
-    ok = ok && from <= (uintptr_t)g_ram + 0x20000000u;          // nothing of the image where the mirrors and the scratchpad are
-    ok = ok && VirtualAlloc((void *)from, end - from, MEM_RESERVE, PAGE_NOACCESS) != nullptr;
-    ok = ok && VirtualAlloc(g_spr, 0x10000, MEM_COMMIT, PAGE_READWRITE) != nullptr;
-    if (!ok) {
-        MessageBoxA(nullptr, "The game could not reserve its memory (4 GB of address space after the program).", "NFS Hot Pursuit 2", MB_ICONERROR);
-        ExitProcess(1);
-    }
-    AddVectoredExceptionHandler(0, mem_stray);
-}
-
-#else
 alignas(4096) u8 g_ram[0x10000000 + 64];    // on a page of its own from the start: memwatch.cpp protects its pages
 alignas(64) u8 g_spr[0x4000 + 64];
 alignas(64) u8 g_vumem[0x10000 + 64];
-#endif
 
 // gen.py --sites: an instruction of the game's whose access was not in the block or the scratchpad, each once to HP2_SITELOG
 void mem_site(u32 pc)
@@ -619,34 +562,14 @@ void F_00100008(Ctx &c);
 static void ee_float_mode()
 {
     if (getenv("HP2_NOEEFLOAT")) return;        // the host's rounding, for comparing
-#if defined(__x86_64__)
-    __builtin_ia32_ldmxcsr(__builtin_ia32_stmxcsr() | 0x6000 | 0x8000 | 0x40);      // RC toward zero, flush to zero, denormals are zero
-#elif defined(__aarch64__)
     unsigned long fpcr;
     asm volatile("mrs %0, fpcr" : "=r"(fpcr));
     fpcr |= 3ul << 22 | 1ul << 24;                                                  // RMode toward zero, FZ
     asm volatile("msr fpcr, %0" : : "r"(fpcr));
-#endif
 }
 
 void ee_float_mode_here() { ee_float_mode(); }
 
-#ifdef EE_CHECK
-int g_ee_chk = getenv("HP2_EECHK") ? atoi(getenv("HP2_EECHK")) : 7;
-// TEMP (-DEE_CHECK, eefloat.h): what the fast arithmetic gives other than the model, by kind and by what kind of difference
-void ee_check_report(int kind, uint32_t a, uint32_t b, uint32_t fast, uint32_t model)
-{
-    static const char *const kKind[6] = {"add", "mul", "div", "sqrt", "add4", "mul4"};
-    static std::atomic<unsigned> zero_sign[6], overflow[6], other[6];
-    const bool zs = !((fast | model) & 0x7fffffffu);
-    const bool ov = (a & 0x7f800000u) == 0x7f800000u || (b & 0x7f800000u) == 0x7f800000u || (model & 0x7f800000u) == 0x7f800000u;
-    std::atomic<unsigned> &n = ov ? overflow[kind] : zs ? zero_sign[kind] : other[kind];
-    const unsigned seen = n++;
-    if (seen < 6 || (seen & (seen + 1)) == 0)
-        fprintf(stderr, "eecheck: %s %08x %08x: fast %08x, model %08x (%s, %u of its kind)\n", kKind[kind], a, b, fast, model,
-                ov ? "past the host's range" : zs ? "the sign of zero" : "a value", seen + 1);
-}
-#endif
 
 void hot_math_selftest();
 

@@ -22,17 +22,6 @@
 #include <map>
 #include <mutex>
 #include <thread>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#include <timeapi.h>
-#pragma comment(lib, "winmm.lib")
-#endif
 
 extern FILE *g_hle_log;
 extern u32 g_iop_hle_index;
@@ -763,9 +752,6 @@ static const u64 kShortWaitUs = 300;
 static void iop_wait_out(u64 wake)
 {
     while (now_us() < wake) {
-#if defined(__x86_64__) || defined(_M_X64)
-        __builtin_ia32_pause();
-#endif
     }
 }
 
@@ -848,13 +834,6 @@ static void iop_main()
 {
     phase_thread("iop");
     cores_thread(CORE_SOUND);
-#ifdef _WIN32
-    // The sound driver keeps its streams fed on its timer (every 16.7 ms) and sleeps between. Windows' sleeps go by the system's tick, 15.6 ms
-    // unless asked: a tick late, a stream of speech could run dry and stop. A 1 ms tick for the process, and this thread ahead of the
-    // game's, as the IOP is its own processor on the PS2.
-    timeBeginPeriod(1);
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-#endif
     std::unique_lock<std::mutex> lock(g_mtx);
     g_iop_running = true;
     for (;;) {

@@ -9,9 +9,6 @@
 #include <cstdint>
 #include <cstring>
 
-#if defined(__wasm__) && !defined(EE_HARD_RTZ)
-#define EE_SOFT_RTZ 1
-#endif
 
 typedef float ee_v4f __attribute__((vector_size(16)));
 typedef uint32_t ee_v4u __attribute__((vector_size(16)));

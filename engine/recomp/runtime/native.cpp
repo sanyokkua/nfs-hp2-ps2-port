@@ -3,11 +3,7 @@
 #include "native.h"
 #include "stall.h"
 #include "phase.h"
-#ifdef _WIN32
-#include <intrin.h>
-#else
 static inline unsigned long long __rdtsc() { return __builtin_readcyclecounter(); }   // arm64: the virtual counter
-#endif
 #include "cores.h"
 
 #include "hw.h"

@@ -74,19 +74,12 @@ extern const int g_functable_size;
 // released: the image at a fixed place is an exe without address randomization, which a system that demands it will not load, and the
 // untested accesses were about 1 % in the build by counts. Without it, as before: three arrays, each where the linker puts it, and
 // every access of the generated code tested for which of them it is in (L and S below).
-#ifdef HP2_MEM4G
-extern u8 g_ram[];
-static u8 *const g_spr = g_ram + 0x70000000u;       // 16 KB scratchpad at 0x70000000
-static u8 *const g_vumem = g_ram + 0x11000000u;     // VU0/VU1 micro and data memory, 0x11000000-0x1100FFFF
-void mem_reserve();
-#else
 // Arrays, not pointers: every load and store of the game goes through these, and a pointer would be read again after each store.
 // One block for guest 0 to 0x0FFFFFFF: the PS2's 32 MB, and the PC's own memory past them (below) right behind, at its own addresses.
 extern u8 g_ram[0x10000000 + 64];
 extern u8 g_spr[0x4000 + 64];       // 16 KB scratchpad at 0x70000000
 extern u8 g_vumem[0x10000 + 64];    // VU0/VU1 micro and data memory, 0x11000000-0x1100FFFF
 static inline void mem_reserve() {}
-#endif
 
 u64 io_read(u32 addr, int size);
 void io_write(u32 addr, u64 value, int size);
@@ -139,14 +132,6 @@ MEMP(u8, B) MEMP(u16, H) MEMP(u32, W) MEMP(u64, D)
 
 // The generated code's accesses that no run has seen leave the block and the scratchpad (gen.py, slow_sites.txt): the address is the
 // offset, nothing is tested.
-#ifdef HP2_MEM4G
-#define MEMU(T, n)                                                                                                         \
-    static inline T UL##n(u32 a) { T v; memcpy(&v, g_ram + a, sizeof v); return v; }                                       \
-    static inline void US##n(u32 a, T v) { memcpy(g_ram + a, &v, sizeof v); }
-MEMU(u8, B) MEMU(u16, H) MEMU(u32, W) MEMU(u64, D)
-static inline u128 ULQ(u32 a) { u128 v; memcpy(&v, g_ram + (a & ~15u), 16); return v; }
-static inline void USQ(u32 a, u128 v) { memcpy(g_ram + (a & ~15u), &v, 16); }
-#endif
 
 static inline u128 LQ(u32 a)
 {
@@ -433,28 +418,15 @@ static inline void FPU_madd_s(Ctx &c, int d, int s, int t) { F(d) = ee_madd(c.ac
 static inline void FPU_msub_s(Ctx &c, int d, int s, int t) { F(d) = ee_msub(c.acc, F(s), F(t)); }
 static inline void FPU_madda_s(Ctx &c, int, int s, int t) { c.acc = ee_madd(c.acc, F(s), F(t)); }
 static inline void FPU_msuba_s(Ctx &c, int, int s, int t) { c.acc = ee_msub(c.acc, F(s), F(t)); }
-#ifdef EE_CHECK
-#define EE_GT(a, b) (g_ee_chk & 2 ? ee_cmp(a, b) > 0 : (a) > (b))
-#define EE_LT(a, b) (g_ee_chk & 2 ? ee_cmp(a, b) < 0 : (a) < (b))
-#define EE_LE(a, b) (g_ee_chk & 2 ? ee_cmp(a, b) <= 0 : (a) <= (b))
-#define EE_EQ(a, b) (g_ee_chk & 2 ? ee_cmp(a, b) == 0 : (a) == (b))
-#else
 #define EE_GT(a, b) ((a) > (b))
 #define EE_LT(a, b) ((a) < (b))
 #define EE_LE(a, b) ((a) <= (b))
 #define EE_EQ(a, b) ((a) == (b))
-#endif
 static inline void FPU_max_s(Ctx &c, int d, int s, int t) { F(d) = EE_GT(F(s), F(t)) ? F(s) : F(t); }
 static inline void FPU_min_s(Ctx &c, int d, int s, int t) { F(d) = EE_LT(F(s), F(t)) ? F(s) : F(t); }
 static inline void FPU_cvt_w_s(Ctx &c, int d, int s, int)
 {
     float v = F(s);
-#ifdef EE_CHECK
-    if ((c.f[s].u >> 23 & 255) >= 158) {        // 2^31 and up, the values of exponent 255 with them
-        c.f[d].u = c.f[s].u >> 31 ? 0x80000000u : 0x7FFFFFFFu;
-        return;
-    }
-#endif
     c.f[d].u = v >= 2147483647.0f ? 0x7FFFFFFFu : v <= -2147483648.0f ? 0x80000000u : (u32)(s32)v;
 }
 static inline void FPU_cvt_s_w(Ctx &c, int d, int s, int) { F(d) = ee_hi2f((s32)c.f[s].u); }
@@ -487,12 +459,6 @@ static inline void FPL_min_s(Ctx &, FPR &d, const FPR &s, const FPR &t) { d.f = 
 static inline void FPL_cvt_w_s(Ctx &, FPR &d, const FPR &s, const FPR &)
 {
     float v = s.f;
-#ifdef EE_CHECK
-    if ((s.u >> 23 & 255) >= 158) {
-        d.u = s.u >> 31 ? 0x80000000u : 0x7FFFFFFFu;
-        return;
-    }
-#endif
     d.u = v >= 2147483647.0f ? 0x7FFFFFFFu : v <= -2147483648.0f ? 0x80000000u : (u32)(s32)v;
 }
 static inline void FPL_cvt_s_w(Ctx &, FPR &d, const FPR &s, const FPR &) { d.f = ee_hi2f((s32)s.u); }
@@ -605,26 +571,13 @@ static inline ee_v4f vf_splat(float y) { return ee_v4f{y, y, y, y}; }
         VF a = c.vf[s]; float y = c.vi_i;                                          \
         for (int i = 0; i < 4; i++) if (dx(m, i)) { float x = a.f[i]; vf_set(c, d, i, expr); } \
     }
-#ifdef EE_CHECK
-VU_BIN(vadd, ee_add(x, y))
-VU_BIN(vsub, ee_sub(x, y))
-VU_BIN(vmul, ee_mul(x, y))
-#else
 VU_BIN4(vadd, ee_add4(x, y))
 VU_BIN4(vsub, ee_sub4(x, y))
 VU_BIN4(vmul, ee_mul4(x, y))
-#endif
 VU_BIN(vmax, EE_GT(x, y) ? x : y)
 VU_BIN(vmini, EE_LT(x, y) ? x : y)
-#ifdef EE_CHECK
-#define ACC (c.vacc.f[i])
-VU_BIN(vmadd, ee_madd(ACC, x, y))
-VU_BIN(vmsub, ee_msub(ACC, x, y))
-#undef ACC
-#else
 VU_BIN4(vmadd, ee_add4(acc, ee_mul4(x, y)))
 VU_BIN4(vmsub, ee_sub4(acc, ee_mul4(x, y)))
-#endif
 #define BC_ALIAS(op, base)                                                        \
     static inline void VU_##op##x(Ctx &c, u32 w) { VU_##base##bc(c, w); }        \
     static inline void VU_##op##y(Ctx &c, u32 w) { VU_##base##bc(c, w); }        \
@@ -655,19 +608,11 @@ BC_ALIAS(vmini, vmini) BC_ALIAS(vmadd, vmadd) BC_ALIAS(vmsub, vmsub)
         int s = VFS(w); u32 m = VDEST(w); VF a = c.vf[s]; float y = c.vi_i;        \
         for (int i = 0; i < 4; i++) if (dx(m, i)) { float x = a.f[i], acc = c.vacc.f[i]; (void)acc; c.vacc.f[i] = fclamp(expr); } \
     }
-#ifdef EE_CHECK
-VU_ACC(vadda, ee_add(x, y))
-VU_ACC(vsuba, ee_sub(x, y))
-VU_ACC(vmula, ee_mul(x, y))
-VU_ACC(vmadda, ee_madd(acc, x, y))
-VU_ACC(vmsuba, ee_msub(acc, x, y))
-#else
 VU_ACC4(vadda, ee_add4(x, y))
 VU_ACC4(vsuba, ee_sub4(x, y))
 VU_ACC4(vmula, ee_mul4(x, y))
 VU_ACC4(vmadda, ee_add4(acc, ee_mul4(x, y)))
 VU_ACC4(vmsuba, ee_sub4(acc, ee_mul4(x, y)))
-#endif
 BC_ALIAS(vadda, vadda) BC_ALIAS(vsuba, vsuba) BC_ALIAS(vmula, vmula)
 BC_ALIAS(vmadda, vmadda) BC_ALIAS(vmsuba, vmsuba)
 

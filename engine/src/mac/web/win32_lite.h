@@ -1,7 +1,6 @@
 // Outside Windows: the few Win32 names the runtime's portable files use, as harmless stand-ins. The keyboard reads the host's input
 // block (host_input.h); timing is the C++ clock; the debug-only calls (thread pinning, priorities) do nothing.
 #pragma once
-#ifndef _WIN32
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -94,4 +93,3 @@ static inline BOOL QueryPerformanceCounter(LARGE_INTEGER *t)
 }
 static inline void *GetModuleHandleA(const char *) { return nullptr; }
 static inline void *GetModuleHandleW(const wchar_t *) { return nullptr; }
-#endif
