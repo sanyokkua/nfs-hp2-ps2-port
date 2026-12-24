@@ -46,7 +46,7 @@ target_include_directories(hp2_gen PRIVATE ${HP2_INCLUDES})
 
 # ---- hp2_headless: no picture, sound pulled in real time and thrown away (tools/demo_check.sh) ----
 add_executable(hp2_headless ${RT_COMMON}
-               ${MAC}/web/host_native.cpp ${MAC}/no_picture.cpp $<TARGET_OBJECTS:hp2_gen>)
+               ${MAC}/no_picture.cpp $<TARGET_OBJECTS:hp2_gen>)
 target_compile_options(hp2_headless PRIVATE ${HP2_FLAGS})
 target_include_directories(hp2_headless PRIVATE ${HP2_INCLUDES})
 
@@ -75,32 +75,6 @@ set(HP2_DEPS ${REPO}/build/deps CACHE PATH "tools/deps.sh's output")
 if(NOT EXISTS ${HP2_DEPS}/lib/libSDL3.0.dylib)
     message(FATAL_ERROR "run tools/deps.sh first (${HP2_DEPS})")
 endif()
-find_program(GLSLANG glslangValidator REQUIRED)
-set(SHADER_DIR ${RT}/shaders)
-set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
-set(SHADER_HEADERS)
-# name: the header's name (<name>.spv.h); source; defines
-function(hp2_shader name source)
-    set(out ${SHADER_OUT}/${name}.spv.h)
-    add_custom_command(OUTPUT ${out}
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
-        COMMAND ${GLSLANG} -V --target-env vulkan1.1 ${ARGN} -x -o ${out}.words ${SHADER_DIR}/${source}
-        COMMAND ${CMAKE_COMMAND} -DIN=${out}.words -DOUT=${out} -P ${MAC}/spv_wrap.cmake
-        DEPENDS ${SHADER_DIR}/${source} ${SHADER_DIR}/smaa/common.glsl ${SHADER_DIR}/smaa/SMAA.hlsl
-        COMMENT "glslang ${name}" VERBATIM)
-    set(SHADER_HEADERS ${SHADER_HEADERS} ${out} PARENT_SCOPE)
-endfunction()
-foreach(s native.vert native.frag native_fold.vert native_fold.frag native_post.vert native_post.frag native_restore.frag native_grade.frag
-          native_opaque.frag native_extra.frag native_shadow.frag native_ao.frag native_ao_apply.frag native_smaa_edge.vert
-          native_smaa_edge.frag native_smaa_weight.vert native_smaa_weight.frag native_smaa_blend.vert native_smaa_blend.frag)
-    hp2_shader(${s} ${s})
-endforeach()
-hp2_shader(clip_native.vert native.vert -DCLIP_FAR)
-hp2_shader(clip_native.frag native.frag -DCLIP_FAR)
-hp2_shader(soft_native.frag native.frag -DSOFT)
-hp2_shader(ms_native_shadow.frag native_shadow.frag -DMSAA)
-add_custom_target(hp2_shaders DEPENDS ${SHADER_HEADERS})
-
 # The settings menu (overlay/, the porting kit's): its include folders and its font as text come from overlay.cmake, its files are in
 # sources.txt (mac/build_game.sh makes the same font file with xxd -i).
 file(STRINGS ${REPO}/VERSION OVERLAY_PORT_VERSION LIMIT_COUNT 1)
@@ -119,18 +93,6 @@ target_include_directories(hp2 PRIVATE ${HP2_INCLUDES} ${OVERLAY_INCLUDE_DIRS} $
 target_link_libraries(hp2 PRIVATE ${HP2_DEPS}/lib/libSDL3.0.dylib ${HP2_FRAMEWORKS})
 set_target_properties(hp2 PROPERTIES BUILD_RPATH "${HP2_DEPS}/lib" INSTALL_RPATH "@executable_path/../Frameworks")
 target_link_options(hp2 PRIVATE -Wl,-rpath,@executable_path/../Frameworks)
-
-# The game with the Vulkan renderer: what the Metal one's pictures are compared with, till it is gone
-set(HP2_VK_SOURCES ${HP2_SOURCES})
-list(FILTER HP2_VK_SOURCES EXCLUDE REGEX "metal")
-add_executable(hp2_vk EXCLUDE_FROM_ALL ${HP2_VK_SOURCES} ${RT}/native_vk.cpp ${REPO}/overlay/vulkan/overlay_vulkan.cpp
-               ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp $<TARGET_OBJECTS:hp2_gen>)
-add_dependencies(hp2_vk hp2_shaders)
-target_compile_options(hp2_vk PRIVATE ${HP2_FLAGS})
-target_compile_definitions(hp2_vk PRIVATE HP2_HOST_MAIN OVERLAY_PREFIX="HP2" ${OVERLAY_DEFINITIONS} IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
-target_include_directories(hp2_vk PRIVATE ${HP2_INCLUDES} ${OVERLAY_INCLUDE_DIRS} ${SHADER_OUT} ${HP2_DEPS}/include)
-target_link_libraries(hp2_vk PRIVATE ${HP2_DEPS}/lib/libSDL3.0.dylib)
-set_target_properties(hp2_vk PROPERTIES BUILD_RPATH "${HP2_DEPS}/lib")
 
 add_executable(picture_test ${REPO}/engine/ps2/tests/picture_test.mm ${METAL}/pipelines.mm ${METAL}/levels.cpp)
 target_compile_options(picture_test PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)

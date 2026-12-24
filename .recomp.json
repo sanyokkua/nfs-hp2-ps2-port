@@ -14,7 +14,7 @@
     "macOS"
   ],
   "toolchain": "nfshp2-port-win",
-  "approach": "Static recompilation of the PS2 MIPS code to C++, Vulkan on Metal",
+  "approach": "Static recompilation of the PS2 MIPS code to C++, drawn with Metal",
   "maintainers": [
     {
       "name": "sanyokkua",

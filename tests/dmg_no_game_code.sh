@@ -19,7 +19,7 @@ while IFS= read -r f; do bad "a game file by name: ${f#$MNT/}"; done < <(find "$
   -o -name 'iop_stream_*.cpp' -o -name '*.o' -o \( -name hp2 -type f \) \) -not -path '*/Applications/*')
 K="$MNT/NFS Hot Pursuit 2 Installer.app/Contents/Resources/kit"
 for p in bin/probe bin/install_steps.sh mac/build_game.sh mac/copy_disc.py mac/hp2_disc.py mac/assemble_app.sh games/hp2/game.json VERSION hp2.icns \
-         libs/libSDL3.0.dylib libs/libMoltenVK.dylib build/engine/src/mac/sources.txt build/engine/ps2/translate/ee.py build/overlay/overlay.h \
+         libs/libSDL3.0.dylib build/engine/src/mac/sources.txt build/engine/ps2/translate/ee.py build/overlay/overlay.h \
          build/games/hp2/options.cpp build/include/SDL3/SDL.h build/VERSION SOURCE.txt; do
   [ -s "$K/$p" ] || bad "the kit lacks $p"
 done

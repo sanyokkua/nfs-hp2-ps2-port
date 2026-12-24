@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "native.h"
+#include "host_input.h"
 #include "sound_out.h"
 
 namespace {
@@ -99,3 +100,4 @@ bool native_vk_limits(int &aa, int &aniso) { aa = 0, aniso = 16; return true; }
 bool native_vk_depth(const NativeDepthRect &, uint32_t *) { return false; }
 void native_notice_saved() {}
 bool sound_device_open(SoundFill) { return false; }
+void host_input_publish() {}
