@@ -12,9 +12,11 @@
 - **Our own code throughout:** the translator, the PS2 runtime, the renderer, the window and the controls replace nfshp2-port-win's and
   nfshp2-web's. The project is under the MIT license now. The five recorded demo races still replay bit-exact.
 - **Fixed:** the line of the track on the map vanished with Anisotropic Filtering; the brake on the left trigger (layouts E to H) went to
-  full at half the way and then back to nothing; the names of those layouts did not match their buttons.
-- **Easter eggs** have a row each in Tweaks > Effects, so the television lines ("Video Mode") can be switched off.
+  full at half the way and then back to nothing; the names of those layouts did not match their buttons; Chrome Cars
+  did nothing; the main menu's Exit kept the old language until the next start.
+- **Easter eggs** have a row each in Tweaks > Easter eggs, so the television lines ("Video Mode") can be switched off.
 - **FPS meter** as in the other ports: pictures shown and the slowest, with a place and a size to choose.
+- **With every effect at its maximum** a race that fell to 22 pictures a second on an M1 Pro shows about 90.
 - **New icon.**
 - **New settings menu**, the same as in the other ports: sections on the left, plain help beside each setting. Every setting of 0.2.0 is
   in it, and your `hp2.ini` is used as it is.
