@@ -4,7 +4,8 @@
 //     game/     the disc's files and the port's data files (the installer puts them there)
 //     player/   the working directory: hp2.ini
 //     saves/    the memory card (save.dat), as one PS2 card
-//     logs/     hp2.log (+ .1 .. .5 from earlier runs), install.log
+//     logs/     hp2.log (+ .1 .. .5 from earlier runs), install-<date>.log
+//     paths.ini where game/, saves/ and logs/ are when the player chose other folders (the installer's; player_paths.h)
 #pragma once
 #include <string>
 

@@ -1,7 +1,9 @@
-// hp2_options.cpp -- NFS Hot Pursuit 2's rows in the overlay menu (overlay_options.h). With the PS2's own menus (pc_ps2_menus,
-// pcmenu.cpp) the port's settings have no page in the game any more: they are all here. Every row is the game's own (key NULL):
-// get and set read and write g_cfg, and set saves hp2.ini (pc_config_save). The value sets, their labels and their order are the
-// ones nfshp2-port-win's pages had (recomp/runtime/pcsettings.cpp), so a value means here what it meant there.
+// NFS Hot Pursuit 2. GPL-3.0-or-later.
+//
+// options.cpp: this game's rows in the settings menu (overlay/overlay_options.h). With the PS2's own menus (pc_ps2_menus, pcmenu.cpp)
+// the port's settings have no page in the game any more: they are all here. Every row is the game's own (key NULL): get and set read
+// and write g_cfg, and set saves hp2.ini (pc_config_save); settings.ini holds nothing of this game's. The value sets, their labels and
+// their order are the ones nfshp2-port-win's pages had (recomp/runtime/pcsettings.cpp), so a value means here what it meant there.
 //
 // Threads: get and set run on the render thread (the menu's). They only store ints, which the renderer reads where it makes the
 // frame (settings_key) and the game where it needs them. What calls into the game or writes its memory (the language, the cheats)
@@ -16,7 +18,9 @@
 #include "pclang.h"
 #include "pcmenu.h"
 #include "overlay_options.h"
+#include "overlay.h"
 #include "host_mac.h"
+#include "key_sync.h"
 
 namespace
 {
@@ -64,7 +68,7 @@ int gpu_limit(int what)     // the most the graphics card has: 0 multisampling, 
     return what ? aniso : aa;
 }
 
-// ---- Display -----------------------------------------------------------------------------------
+// ---- Graphics: the display -----------------------------------------------------------------------
 const char *const k_window[] = {"Windowed", "Fullscreen"};
 int get_window() { return g_cfg.fullscreen ? 1 : 0; }
 void set_window(int c) { window_set_fullscreen(c != 0); }     // the host follows g_cfg.fullscreen
@@ -90,7 +94,7 @@ struct ResList
 };
 ResList g_res;
 int g_res_row = -1;                     // its row in g_table (the choices change with the shape and the screen)
-std::vector<OverlayOption> g_table;
+std::vector<OverlayRow> g_table;
 
 void display_size(int &w, int &h)
 {
@@ -156,7 +160,7 @@ void set_aspect(int c)
 // Render Scale, and how high the picture is drawn with it now (the renderer's lines_now: the screen or the resolution, the smaller,
 // as a 4:3 box's height, times the scale)
 int g_scale_row = -1;
-std::string g_scale_where;
+std::string g_scale_see;
 void scale_where_refresh()
 {
     int w = 0, h = 0;
@@ -165,9 +169,9 @@ void scale_where_refresh()
     const int screen_h = h;
     if (g_cfg.fullscreen && g_cfg.fs_w > 0 && g_cfg.fs_h > 0) w = std::min(w, g_cfg.fs_w), h = std::min(h, g_cfg.fs_h);
     const int lines = std::clamp((std::min(h, w * 3 / 4) * std::clamp(g_cfg.render_scale, 20, 200) + 50) / 100, 224, 4320);
-    g_scale_where = "Everything the game draws: at once. Drawn now " + std::to_string(lines) + " pixels high, shown " +
+    g_scale_see = "Everything the game draws, at once. Drawn now " + std::to_string(lines) + " pixels high, shown " +
                     std::to_string(screen_h) + (g_cfg.fullscreen ? " high on the screen" : " high in the window") + (lines > screen_h ? ": drawn larger, then scaled down." : ".");
-    g_table[(size_t)g_scale_row].where = g_scale_where.c_str();
+    g_table[(size_t)g_scale_row].see = g_scale_see.c_str();
 }
 int get_scale()
 {
@@ -200,7 +204,7 @@ void set_rate(int c)
 int get_fps() { return g_cfg.show_fps ? 1 : 0; }
 void set_fps(int c) { g_cfg.show_fps = c; save(); }
 
-// ---- Graphics ----------------------------------------------------------------------------------
+// ---- Graphics: the world and the effects -----------------------------------------------------------
 const int kDraw[] = {100, 200, 400, 600};
 const char *const k_draw[] = {"Original", "Advanced", "High", "Maximum"};
 int get_draw()
@@ -287,13 +291,18 @@ void picture_defaults()
     save();
 }
 
-// ---- Audio -------------------------------------------------------------------------------------
+// ---- Sound -------------------------------------------------------------------------------------
 int get_volume() { return step_index(g_cfg.volume, 0, 100, 10); }
 void set_volume(int c) { g_cfg.volume = c * 10; save(); }
 
 // ---- Controls ----------------------------------------------------------------------------------
 int get_dead() { return step_index(g_cfg.pad_deadzone, 0, 50, 2); }
-void set_dead(int c) { g_cfg.pad_deadzone = c * 2; save(); }
+void set_dead(int c)
+{
+    g_cfg.pad_deadzone = c * 2;
+    overlay_set_dead_zone(g_cfg.pad_deadzone / 100.0f);     // the menu's input test shows it too
+    save();
+}
 int get_steer() { return step_index(g_cfg.pad_steering, 50, 200, 10); }
 void set_steer(int c) { g_cfg.pad_steering = 50 + c * 10; save(); }
 const char *const k_icons[] = {"Auto", "Xbox", "PlayStation"};
@@ -302,10 +311,14 @@ void set_icons(int c) { g_cfg.pad_icons = c; save(); }
 const char *const k_p2[] = {"Second gamepad", "First gamepad"};
 int get_p2() { return g_cfg.player2 ? 1 : 0; }
 void set_p2(int c) { g_cfg.player2 = c; save(); }
-void pad_defaults() { g_cfg.default_pad(); save(); }
+void pad_defaults()
+{
+    g_cfg.default_pad();
+    set_dead(get_dead());
+}
 void key_defaults() { g_cfg.default_keys(); save(); }
 
-// Player 1's driving keys: a fixed list of the keys the Mac's keyboard gives (host_sdl.cpp's vk_of), by pc_key_name's names.
+// The two zone cameras' keys (no button of the pad's own, so not in the controls table; key_sync.cpp has the rest): a fixed list of the keys the Mac's keyboard gives (host_sdl.cpp's vk_of), by pc_key_name's names.
 // Esc pauses, F1 is this menu, Cmd is the Mac's: not among them.
 std::vector<int> g_key_vk;
 const char *const *key_labels()
@@ -328,19 +341,11 @@ const char *const *key_labels()
     return l.done();
 }
 
-// a row of the keyboard: a PS2 button's key, or one of the two zone cameras' (pcsettings.cpp's key_row)
-int *key_row(PcConfig &cfg, bool p2, int row)
-{
-    if (row < PCB_COUNT) return (p2 ? cfg.key2 : cfg.key)[row];
-    return (p2 ? cfg.key2_zone : cfg.key_zone)[row - PCB_COUNT];
-}
-const int kKeyRows = PCB_COUNT + 2;
-
 int key_choice(int vk)
 {
     for (size_t i = 0; i < g_key_vk.size(); i++)
         if (g_key_vk[i] == vk) return (int)i;
-    return 0;
+    return 0;                           // a key the list has not (only hp2.ini can hold one) shows as None
 }
 bool key_taken(int vk, int row)     // by another action, of either player
 {
@@ -350,23 +355,20 @@ bool key_taken(int vk, int row)     // by another action, of either player
                 if ((who || r != row) && key_row(g_cfg, who != 0, r)[k] == vk) return true;
     return false;
 }
-// An action has one key, and a key one action (as binding a key did): stepping through the list passes over the keys that
-// another action has, so nothing is taken from it by the way.
+// An action has one key, and a key one action (as binding a key does): stepping through the list passes over the keys that
+// another action has, so nothing is taken from it by the way. A jump (the menu's reset to the default) takes the key.
 template <int Row> int get_key() { return key_choice(key_row(g_cfg, false, Row)[0]); }
 template <int Row> void set_key(int c)
 {
     const int now = get_key<Row>(), d = c < now ? -1 : 1;
-    for (int i = c; i >= 0 && i < (int)g_key_vk.size(); i += d)
-        if (!g_key_vk[(size_t)i] || !key_taken(g_key_vk[(size_t)i], Row)) {
-            int *mine = key_row(g_cfg, false, Row);
-            mine[0] = g_key_vk[(size_t)i];
-            mine[1] = 0;
-            save();
-            return;
-        }
+    if (c == now + d)
+        while (c > 0 && c < (int)g_key_vk.size() && key_taken(g_key_vk[(size_t)c], Row)) c += d;
+    if (c < 0 || c >= (int)g_key_vk.size()) return;
+    key_bind(Row, g_key_vk[(size_t)c]);
+    save();
 }
 
-// ---- Game --------------------------------------------------------------------------------------
+// ---- Other and Tweaks ---------------------------------------------------------------------------
 // The languages are the game's and data/lang's: read when the menu first shows the row (on its own thread, well after the game
 // has read them with hp2.ini's language), so the row's list is filled in then.
 // the game's text is Latin-1 (pclang.h), the menu's font takes UTF-8
@@ -379,7 +381,7 @@ std::string utf8_of_latin1(const std::string &s)
     return out;
 }
 
-OverlayOption *g_lang_row;
+OverlayRow *g_lang_row;
 Labels *g_lang_labels;
 const char *const k_lang_none[] = {"-"};
 int get_lang()
@@ -417,157 +419,164 @@ template <int Section> void set_cheats(int c)
     pc_game_job([c] { pc_cheats_set(Section, c != 0); });     // the game's table of codes: its memory, its thread
 }
 
-void open_logs() { overlay_request(OVERLAY_REQ_OPEN_LOGS); }
-
 // ---- the table -------------------------------------------------------------------------------
+const char *g_group;                    // the title over the next row that is added
+struct Help { const char *what, *see, *risk; };
 
-void row(const char *page, const char *label, const char *help, const char *where, const char *const *choices, int n, int def,
-         int (*get)(void), void (*set)(int))
+OverlayRow &add(int section, const char *label, const Help &h)
 {
-    OverlayOption o = {};
-    o.page = page, o.label = label, o.help = help, o.where = where, o.choices = choices, o.n = n, o.def = def;
-    o.get = get, o.set = set;
+    OverlayRow o = {};
+    o.section = section, o.group = g_group, o.label = label;
+    o.what = h.what, o.see = h.see, o.risk = h.risk;
+    o.tweak = section == OV_TWEAKS;
+    g_group = nullptr;
     g_table.push_back(o);
+    return g_table.back();
 }
-void action(const char *page, const char *label, const char *help, const char *where, void (*fn)(void), const char *value)
+void row(int section, const char *label, const Help &h, const char *const *choices, int n, int def, int (*get)(void), void (*set)(int))
 {
-    OverlayOption o = {};
-    o.page = page, o.label = label, o.help = help, o.where = where, o.action = fn, o.action_label = value;
-    g_table.push_back(o);
+    OverlayRow &o = add(section, label, h);
+    o.choices = choices, o.n = n, o.def = def, o.get = get, o.set = set;
+}
+void action(int section, const char *label, const Help &h, void (*fn)(void), const char *value)
+{
+    OverlayRow &o = add(section, label, h);
+    o.action = fn, o.action_label = value;
 }
 #define CHOICES(a) a, (int)(sizeof a / sizeof a[0])
 
-template <int Row> void key_row_option(const char *const *keys, int n, const char *label, const char *help)
-{
-    static PcConfig fresh;                  // the defaults
-    row("Controls", label, help, "Driving with the keyboard: at once.", keys, n, key_choice(key_row(fresh, false, Row)[0]),
-        get_key<Row>, set_key<Row>);
-}
-
 void build()
 {
-    const char *const *pct20 = range_labels(20, 200, 20, fmt_pct);
+    static PcConfig fresh;                  // the defaults
 
-    row("Display", "Window", "A window, or borderless fullscreen. Cmd+Enter switches it too.", "The window: at once.",
-        CHOICES(k_window), 0, get_window, set_window);
-    row("Display", "Aspect Ratio", "The race's picture. 4:3: as on the PS2. Screen: your screen's shape. 16:10, 16:9, 21:9: that shape, "
-        "with black bars where your screen's differs. The menus stay 4:3.", "Races: at once.", CHOICES(k_aspect), 0, get_aspect, set_aspect);
+    g_group = "Display";
+    row(OV_GRAPHICS, "Window", {"Shows the game in a window or on the whole screen.", "The window changes at once.",
+        "None. Cmd+Enter switches it too."}, CHOICES(k_window), 0, get_window, set_window);
+    row(OV_GRAPHICS, "Aspect Ratio", {"The shape of the race's picture. 4:3 is the PS2's; Screen is your screen's own shape.",
+        "Races change at once. The menus stay 4:3.", "A shape other than your screen's has black bars. It puts Resolution back to Screen."},
+        CHOICES(k_aspect), 0, get_aspect, set_aspect);
     g_res_row = (int)g_table.size();
-    row("Display", "Resolution", "Fullscreen: the size the picture is drawn at, then scaled to fill the screen. Only sizes of the "
-        "chosen shape that fit your screen; Screen is the sharpest. For more, raise Render Scale. A window uses its own size.",
-        "Fullscreen: at once.", nullptr, 1, 0, get_res, set_res);
+    row(OV_GRAPHICS, "Resolution", {"In fullscreen: the size the picture is drawn at before it is scaled to the screen. Only sizes of the chosen "
+        "shape that fit your screen.", "Fullscreen changes at once. A window uses its own size. Screen is the sharpest.",
+        "Smaller sizes are softer. For more than the screen's own, raise Render Scale."}, nullptr, 1, 0, get_res, set_res);
     res_refresh();
     g_scale_row = (int)g_table.size();
-    row("Display", "Render Scale", "How finely the picture is drawn. 100%: at the resolution. Above: drawn larger than the screen, then "
-        "scaled down (sharper, costs the GPU). Below: faster, softer.", "Everything the game draws: at once.", pct20, 10, 4, get_scale,
-        set_scale);
-    row("Display", "VSync", "On: each frame waits for the screen, no tearing. Off: shown at once.", "The whole picture: at once.",
+    row(OV_GRAPHICS, "Render Scale", {"How finely the picture is drawn. 100% is the resolution; above it the picture is drawn larger, then scaled "
+        "down.", "Everything the game draws, at once.", "Above 100% costs the graphics chip more; below it is faster and softer."},
+        range_labels(20, 200, 20, fmt_pct), 10, 4, get_scale, set_scale);
+    row(OV_GRAPHICS, "VSync", {"Each frame waits for the screen.", "On: no torn pictures. It changes at once.", "Off shows frames sooner, and they can tear."},
         CHOICES(k_onoff_vsync), 1, get_vsync, set_vsync);
-    row("Display", "Frame Rate", "The PS2's was 30. Above 60 the game still runs at 60, with pictures drawn in between.",
-        "Races: at once. The menus run at 60.", CHOICES(k_rates), 0, get_rate, set_rate);
-    row("Display", "Show FPS", "Frames per second in the corner of the picture.", "Top left of the picture: at once.",
+    row(OV_GRAPHICS, "Frame Rate", {"How many pictures a second a race has. The PS2 had 30.", "Races change at once. The menus run at 60.",
+        "Above 60 the game still runs at 60, with pictures drawn in between. More pictures need a faster Mac."},
+        CHOICES(k_rates), 0, get_rate, set_rate);
+    row(OV_GRAPHICS, "Show FPS", {"Shows the frames per second.", "A number at the top left of the picture.", "None."},
         CHOICES(k_onoff), 0, get_fps, set_fps);
 
-    row("Graphics", "Draw Distance", "How far away scenery still shows. Original: as on the PS2. Advanced: twice as far. High: four "
-        "times. Maximum: six times.", "Races: at once.", CHOICES(k_draw), 1, get_draw, set_draw);
-    row("Graphics", "Level of Detail", "Maximum: scenery and cars always at their most detailed models. Original: as on the PS2.",
-        "Races: at once.", CHOICES(k_lod), 1, get_lod, set_lod);
-    row("Graphics", "Reflections", "The reflections on the cars. Advanced: new every frame. High: new every frame, at twice the "
-        "resolution.", "Car paint in races: at once.", CHOICES(k_refl), 0, get_refl, set_refl);
-    row("Graphics", "Shadows", "The cars' shadows. High: the body's own outline, lying on whatever is under it. Maximum and Ultra: "
-        "finer still.", "Races: at once.", CHOICES(k_shadows), 0, get_shadows, set_shadows);
-    row("Graphics", "Particles", "Smoke, sparks and dust. Advanced: the same, with soft edges.", "Races: at once.",
-        CHOICES(k_particles), 0, get_particles, set_particles);
-    row("Graphics", "Anti-aliasing", "Smoother edges. MSAA draws the scene in samples; SMAA smooths the finished picture's edges.",
-        "Races: at once.", CHOICES(k_aa), 0, get_aa, set_aa);
-    row("Graphics", "Anisotropic Filtering", "Sharper textures far away, on everything in the world.", "Races: at once.",
-        CHOICES(k_aniso), 0, get_aniso, set_aniso);
-    row("Graphics", "Ambient Occlusion", "Soft shading where surfaces meet: under cars, by walls and kerbs.", "Races: at once.",
-        CHOICES(k_onoff), 0, get_ao, set_ao);
-    row("Graphics", "Dithering", "Smooth gradients without colour steps.", "The whole picture, menus too: at once.",
+    g_group = "World";
+    row(OV_GRAPHICS, "Draw Distance", {"How far away scenery still shows. Advanced is twice the PS2's, High four times, Maximum six times.",
+        "Races: buildings and trees appear farther away.", "More scenery is more work for the Mac."}, CHOICES(k_draw), 1, get_draw, set_draw);
+    row(OV_GRAPHICS, "Level of Detail", {"Which models scenery and cars use. Original is the PS2's choice by distance.",
+        "Maximum: always the most detailed models, in races at once.", "A little more work for the Mac."}, CHOICES(k_lod), 1, get_lod, set_lod);
+    row(OV_GRAPHICS, "Reflections", {"The reflections on the cars.", "Advanced: new in every frame. High: also at twice the resolution. Races, at once.",
+        "More work for the graphics chip."}, CHOICES(k_refl), 0, get_refl, set_refl);
+    row(OV_GRAPHICS, "Shadows", {"The shadows of the cars.", "High: the car's own outline on whatever is under it. Maximum and Ultra are finer. Races, at once.",
+        "More work for the graphics chip; Ultra also uses 256 MB of graphics memory."}, CHOICES(k_shadows), 0, get_shadows, set_shadows);
+    row(OV_GRAPHICS, "Particles", {"Smoke, sparks and dust.", "Advanced: the same particles with soft edges. Races, at once.",
+        "A little more work for the graphics chip."}, CHOICES(k_particles), 0, get_particles, set_particles);
+
+    g_group = "Picture";
+    row(OV_GRAPHICS, "Anti-aliasing", {"Smooths edges. MSAA draws the scene in samples; SMAA smooths the finished picture.",
+        "Fewer jagged edges in races, at once.", "More work for the graphics chip. A step your graphics chip does not have is not taken."},
+        CHOICES(k_aa), 0, get_aa, set_aa);
+    row(OV_GRAPHICS, "Anisotropic Filtering", {"Keeps textures sharp far away and at flat angles.", "Sharper roads in the distance, in races at once.",
+        "A little more work for the graphics chip."}, CHOICES(k_aniso), 0, get_aniso, set_aniso);
+    row(OV_GRAPHICS, "Ambient Occlusion", {"Adds soft shading where surfaces meet.", "Darker places under cars, by walls and kerbs. Races, at once.",
+        "The PS2 had none of it. More work for the graphics chip."}, CHOICES(k_onoff), 0, get_ao, set_ao);
+    row(OV_GRAPHICS, "Dithering", {"Hides the colour steps in smooth gradients.", "Smoother skies, in the menus too, at once.", "None."},
         CHOICES(k_onoff), 0, get_deband, set_deband);
-    row("Graphics", "Brightness", "Lighter or darker, all over.", "The whole picture: at once.",
+    row(OV_GRAPHICS, "Brightness", {"Makes the picture lighter or darker, all over.", "The whole picture, at once.", "Far from 0, light or dark detail is lost."},
         range_labels(-50, 50, 5, fmt_signed), 21, 10, get_bright, set_bright);
-    row("Graphics", "Contrast", "The difference between light and dark.", "The whole picture: at once.",
+    row(OV_GRAPHICS, "Contrast", {"The difference between light and dark.", "The whole picture, at once.", "Far from 100%, light and dark detail is lost."},
         range_labels(50, 150, 5, fmt_pct), 21, 10, get_contrast, set_contrast);
-    row("Graphics", "Gamma", "Above 1.00 the dark parts get lighter.", "The whole picture: at once.",
+    row(OV_GRAPHICS, "Gamma", {"The brightness of the middle tones.", "Above 1.00 the dark parts get lighter, at once.", "High values look washed out."},
         range_labels(50, 200, 5, fmt_gamma), 31, 10, get_gamma, set_gamma);
-    action("Graphics", "Picture Defaults", "Brightness, contrast and gamma as they were.", nullptr, picture_defaults, "Reset");
+    action(OV_GRAPHICS, "Picture defaults", {"Puts brightness, contrast and gamma back.", "The whole picture, at once.", "Your three values are lost."},
+        picture_defaults, "Reset");
 
-    row("Audio", "Master Volume", "All of the game's sound, before the Mac's volume.", "Music, speech, engines, effects: at once.",
-        range_labels(0, 100, 10, fmt_pct), 11, 10, get_volume, set_volume);
+    row(OV_SOUND, "Master Volume", {"The loudness of all of the game's sound, before the Mac's volume.", "Music, speech, engines and effects, at once.",
+        "None."}, range_labels(0, 100, 10, fmt_pct), 11, 10, get_volume, set_volume);
 
-    row("Controls", "Stick Dead Zone", "How far the left stick moves before the car steers.", "Driving with a gamepad: at once.",
-        range_labels(0, 50, 2, fmt_pct), 26, 12, get_dead, set_dead);
-    row("Controls", "Steering", "Above 100%, the car turns sharper for a small move of the stick.", "Driving with a gamepad: at once.",
-        range_labels(50, 200, 10, fmt_pct), 16, 5, get_steer, set_steer);
-    row("Controls", "Button Icons", "Which buttons the game shows, and the menus' layout that goes with them.",
-        "The game's menus and hints: at once.", CHOICES(k_icons), 0, get_icons, set_icons);
-    row("Controls", "Player 2", "Player 2's controls: the second gamepad (or half the keyboard), or the first gamepad.",
-        "Two-player races.", CHOICES(k_p2), 0, get_p2, set_p2);
-    action("Controls", "Gamepad Defaults", "The gamepad's buttons, dead zone and steering as they were.", nullptr, pad_defaults,
-           "Reset");
+    // under the controls table (key_sync.cpp)
+    g_group = "Gamepad";
+    row(OV_CONTROLS, "Stick Dead Zone", {"How far the left stick moves before the car steers.", "Driving with a gamepad, at once.",
+        "Too small: a worn stick steers by itself."}, range_labels(0, 50, 2, fmt_pct), 26, 12, get_dead, set_dead);
+    row(OV_CONTROLS, "Steering", {"How strongly a small move of the stick steers.", "Above 100% the car turns sharper for it. Driving with a gamepad, at once.",
+        "High values make small corrections harder."}, range_labels(50, 200, 10, fmt_pct), 16, 5, get_steer, set_steer);
+    row(OV_CONTROLS, "Button Icons", {"Which gamepad's buttons the game shows. Auto goes by the gamepad.",
+        "The game's menus and hints, at once.", "The menus' button layout goes with it."}, CHOICES(k_icons), 0, get_icons, set_icons);
+    row(OV_CONTROLS, "Player 2", {"What player 2 drives with.", "Second gamepad (without one: half of the keyboard), or the first gamepad while player 1 has the "
+        "keyboard. Two-player races.", "None."}, CHOICES(k_p2), 0, get_p2, set_p2);
+    action(OV_CONTROLS, "Gamepad defaults", {"Puts the dead zone and the steering back.", "Driving with a gamepad, at once.", "Your two values are lost."},
+        pad_defaults, "Reset");
     {
         const char *const *keys = key_labels();
         const int n = (int)g_key_vk.size();
-        const char *help = "Player 1's key for it. Keys another action has are passed over.";
-        // the rows of the keyboard's page, in its order (pcsettings.cpp's kDriving; Start is Esc, always)
-        key_row_option<PCB_CROSS>(keys, n, pc_button_action(PCB_CROSS), help);
-        key_row_option<PCB_SQUARE>(keys, n, pc_button_action(PCB_SQUARE), help);
-        key_row_option<PCB_LEFT>(keys, n, pc_button_action(PCB_LEFT), help);
-        key_row_option<PCB_RIGHT>(keys, n, pc_button_action(PCB_RIGHT), help);
-        key_row_option<PCB_R1>(keys, n, pc_button_action(PCB_R1), help);
-        key_row_option<PCB_R3>(keys, n, pc_button_action(PCB_R3), "The cop's turbo: a few seconds faster.");
-        key_row_option<PCB_L1>(keys, n, pc_button_action(PCB_L1), help);
-        key_row_option<PCB_TRIANGLE>(keys, n, pc_button_action(PCB_TRIANGLE), help);
-        key_row_option<PCB_CIRCLE>(keys, n, pc_button_action(PCB_CIRCLE), "Horn. Police car: siren. Cop: next suspect.");
-        key_row_option<PCB_R2>(keys, n, pc_button_action(PCB_R2), help);
-        key_row_option<PCB_L2>(keys, n, pc_button_action(PCB_L2), help);
-        key_row_option<PCB_SELECT>(keys, n, pc_button_action(PCB_SELECT), help);
-        key_row_option<PCB_UP>(keys, n, pc_button_action(PCB_UP), help);
-        key_row_option<PCB_COUNT + 0>(keys, n, "Zone Freeze / Helicopter", "Racer: Zone Freeze. Cop: call the helicopter.");
-        key_row_option<PCB_COUNT + 1>(keys, n, "Zone Zoom / Road Block", "Racer: Zone Zoom. Cop: ask for a road block.");
+        g_group = "More keys";
+        row(OV_CONTROLS, "Zone Freeze / Helicopter", {"Player 1's key for Zone Freeze; as a cop, to call the helicopter.", "Driving with the keyboard, at once.",
+            "Keys that another action has are passed over."}, keys, n, key_choice(fresh.key_zone[0][0]), get_key<PCB_COUNT>, set_key<PCB_COUNT>);
+        row(OV_CONTROLS, "Zone Zoom / Road Block", {"Player 1's key for Zone Zoom; as a cop, to ask for a road block.", "Driving with the keyboard, at once.",
+            "Keys that another action has are passed over."}, keys, n, key_choice(fresh.key_zone[1][0]), get_key<PCB_COUNT + 1>, set_key<PCB_COUNT + 1>);
+        action(OV_CONTROLS, "Player 1's keys", {"Puts all of player 1's keys back, these two and the table's.", "The table above changes back.",
+            "Your own key choices are lost."}, key_defaults, "Reset");
     }
-    action("Controls", "Keyboard Defaults", "Player 1's keys as they were.", nullptr, key_defaults, "Reset");
 
-    row("Game", "Language", "The game's texts and speech. Changes in the menus, not during a race.", "The menus: at once.",
-        CHOICES(k_lang_none), 0, get_lang, set_lang);
-    const size_t lang_at = g_table.size() - 1;
-    row("Game", "Debug Menu", "The developers' Debug item, in the pause menu.", "The pause menu, in the next race.",
-        CHOICES(k_onoff), 0, get_debug, set_debug);
-    row("Game", "Cheats: Effects", "The game's easter eggs, all on or off, as if their codes had been entered.",
-        "Races, from the menus on.", CHOICES(k_onoff), 0, get_cheats<0>, set_cheats<0>);
-    row("Game", "Cheats: Cars", "The cars a code opens, all on or off.", "The car lists, from the menus on.", CHOICES(k_onoff), 0,
-        get_cheats<1>, set_cheats<1>);
-    row("Game", "Cheats: Cop Cars", "The cop cars for You're The Cop, all on or off.", "The car lists, from the menus on.",
+    row(OV_TWEAKS, "Debug Menu", {"The developers' own Debug item in the pause menu.", "The pause menu of the next race.",
+        "It was not made for players: a wrong choice there can break the race."}, CHOICES(k_onoff), 0, get_debug, set_debug);
+    g_group = "Cheats";
+    row(OV_TWEAKS, "Effects", {"The game's easter eggs, all on or off, as if their codes had been entered.", "Races, once you have been in the menus.",
+        "Races look or drive differently."}, CHOICES(k_onoff), 0, get_cheats<0>, set_cheats<0>);
+    row(OV_TWEAKS, "Cars", {"Opens the cars that a code opens.", "The car lists, once you have been in the menus.", "Takes away the fun of winning them."},
+        CHOICES(k_onoff), 0, get_cheats<1>, set_cheats<1>);
+    row(OV_TWEAKS, "Cop Cars", {"Opens the cop cars for You're The Cop.", "The car lists, once you have been in the menus.", "Takes away the fun of winning them."},
         CHOICES(k_onoff), 0, get_cheats<2>, set_cheats<2>);
-    row("Game", "Cheats: Tracks", "The tracks a code opens, all on or off.", "The track lists, from the menus on.",
+    row(OV_TWEAKS, "Tracks", {"Opens the tracks that a code opens.", "The track lists, once you have been in the menus.", "Takes away the fun of winning them."},
         CHOICES(k_onoff), 0, get_cheats<3>, set_cheats<3>);
-    action("Game", "Logs", "The game's logs, in Finder (for a bug report).", "Opens a Finder window.", open_logs, "Open");
-    g_lang_row = &g_table[lang_at];         // (the table is complete: it does not move again)
+
+    g_group = "Game";
+    row(OV_OTHER, "Language", {"The language of the game's texts and speech.", "The menus, at once.", "It does not change during a race."},
+        CHOICES(k_lang_none), 0, get_lang, set_lang);
+    g_lang_row = &g_table.back();           // (the table is complete: it does not move again)
+}
+
+// the folders the menu's rows open, when this run has its own (HP2_DATA, HP2_MEMCARD); else paths.ini's
+void paths(OverlayPaths *out)
+{
+    out->game = getenv("HP2_DATA");
+    out->saves = getenv("HP2_MEMCARD");
 }
 }   // namespace
 
-extern "C" const OverlayOption *overlay_game_options(int *count)
+extern "C" const OverlayRow *overlay_game_rows(int *count)
 {
     if (g_table.empty()) build();
     *count = (int)g_table.size();
     return g_table.data();
 }
 
-extern "C" const char *overlay_game_title(void)
+extern "C" const OverlayGameInfo *overlay_game_info(void)
 {
-    return "NFS Hot Pursuit 2";
+    static const OverlayGameInfo info = {"NFS Hot Pursuit 2", "PlayStation 2", OV_PAD_PS, paths, 0};
+    return &info;
 }
+
+extern "C" const OverlayControl *overlay_game_controls(int *count) { return key_controls(count); }
 
 extern "C" const char *const *overlay_game_about(void)
 {
     static const char *const lines[] = {
-        "NFS Hot Pursuit 2 for Mac, built " __DATE__ ", macOS arm64, Vulkan on MoltenVK",
-        "Free software under the GPL-3.0-or-later, with no warranty. Built on nfshp2-port-win (ZloiKILLER)",
-        "and nfshp2-web. The settings are kept in hp2.ini, in the player's folder.",
-        "Not affiliated with Electronic Arts or Sony. Your own disc, built on your Mac.",
-        NULL,
+        "Free software under the GPL-3.0-or-later, with no warranty. Built on nfshp2-port-win (ZloiKILLER) and nfshp2-web; Vulkan on MoltenVK.",
+        "The settings are in player/hp2.ini. Not affiliated with Electronic Arts or Sony.",
+        nullptr,
     };
     return lines;
 }

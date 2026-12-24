@@ -287,19 +287,33 @@ static void write_controls(FILE *f)
     fprintf(f, "icons=%d            ; 0 by the pad, 1 Xbox, 2 PlayStation\n", g_cfg.pad_icons);
 }
 
+// a file written as <path>.new, all of it, takes the place of <path>; one that could not be written whole goes
+static void put_in_place(FILE *f, const std::string &path)
+{
+    const bool whole = !fflush(f) && !ferror(f), closed = !fclose(f);
+    const std::string fresh = path + ".new";
+#ifdef _WIN32
+    if (whole && closed && MoveFileExA(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+#else
+    if (whole && closed && !rename(fresh.c_str(), path.c_str())) return;
+#endif
+    remove(fresh.c_str());
+}
+
 // the keys of the file, in the order they are written
 void pc_config_save()
 {
     // one writer at a time: the Mac's settings menu saves from the render thread, the game's menus and its jobs from the game's
     static std::mutex lock;
     std::lock_guard<std::mutex> hold(lock);
+    // written beside it, then put in its place: a run that ends in the middle leaves the settings of before, not half a file
     if (!g_controls_path.empty())
-        if (FILE *c = fopen(g_controls_path.c_str(), "w")) {
+        if (FILE *c = fopen((g_controls_path + ".new").c_str(), "w")) {
             fprintf(c, "; This profile's controls.\n\n");
             write_controls(c);
-            fclose(c);
+            put_in_place(c, g_controls_path);
         }
-    FILE *f = fopen(ini_path().c_str(), "w");
+    FILE *f = fopen((ini_path() + ".new").c_str(), "w");
     if (!f) return;
     fprintf(f, "; NFS Hot Pursuit 2 (recompiled): settings. The game's Options > PC Settings changes them.\n");
     fprintf(f, "; Environment variables (HP2_NOSOUND ...) win over this file.\n\n");
@@ -344,7 +358,7 @@ void pc_config_save()
         if (g_cfg.cheats[i]) fprintf(f, "%s%d", n++ ? "," : "", i);
     fprintf(f, "\n\n");
     write_controls(f);
-    fclose(f);
+    put_in_place(f, ini_path());
 }
 
 // a file of settings; false if it is not there. old_controls: it has no controls=2

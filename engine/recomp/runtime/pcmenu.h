@@ -70,7 +70,7 @@ void pc_profiles_page(const char *name);    // Options' Profiles
 // the hint of the button that deletes, on that page: Square's icon or the Delete key's, shown or not
 void pc_delete_hint(const char *page, bool pad, bool show, const char *text = "Delete");
 void pc_retranslate();                      // the language changed: the port's texts on the frontend's screens again
-// Work for the game's thread from another one (the Mac's settings menu, src/overlay/hp2_options.cpp): what calls into the game
+// Work for the game's thread from another one (the Mac's settings menu, games/hp2/options.cpp): what calls into the game
 // (pc_call) or writes its memory. Run by the frontend's next frame (HOOK_Tick__17FlailerScreenList), in order; any thread.
 void pc_game_job(std::function<void()> job);
 // The Mac menu's Cheats rows, by section (0 Effects, 1 Cars, 2 Cop Cars, 3 Tracks: the Cheat Menu's pages). pc_cheats_on: any of the

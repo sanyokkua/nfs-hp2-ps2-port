@@ -37,7 +37,7 @@ extern FILE *g_hle_log;
 #define VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME "VK_EXT_full_screen_exclusive"   // a Windows extension: never listed here
 #endif
 #ifdef __APPLE__
-#include "overlay.h"        // the Mac's settings menu, drawn on the window's image last (src/overlay/overlay_vk.cpp)
+#include "overlay.h"        // the Mac's settings menu, drawn on the window's image last (overlay/vulkan/overlay_vulkan.cpp)
 #endif
 
 static const uint32_t kVert[] =
@@ -3423,6 +3423,7 @@ static void gpu_mark(int i, bool first = false)
     if (i == 4) g_qpool_written = true;
 }
 
+static double g_gpu_last_ms;               // the last picture's that was timed
 static void gpu_times_read()
 {
     if (!g_qpool || !g_qpool_written) return;
@@ -3434,6 +3435,7 @@ static void gpu_times_read()
     for (int i = 0; i < 4; i++) g_gpu_sum[i] += (double)(t[i + 1] - t[i]) * ns / 1e6;
     const double total = (double)(t[4] - t[0]) * ns / 1e6;
     g_gpu_sum[4] += total;
+    g_gpu_last_ms = total;
     g_ab_scene[g_ab] += (double)(t[2] - t[1]) * ns / 1e6;
     g_ab_total[g_ab] += total;
     g_ab_n[g_ab]++;
@@ -3576,9 +3578,10 @@ static void blit_to_window(VkImage image, const NativeFrame &frame)
     after_write();
     draw_notice(image, bx + bw, by + bh, kFpsBytes / 2);
 #ifdef __APPLE__
-    {   // the settings menu over all of it, when it is open (nothing at all when it is not): TRANSFER_DST before and after
+    {   // the settings menu over all of it. Every frame: it takes its input here too, and draws nothing while it is closed
         const OverlayVulkan ov = {gipa, g.instance, g.phys, g.dev, g.family, g.queue};
-        overlay_present_vulkan(&ov, g.cmd, image, g.swap_format, (uint32_t)g.swap_w, (uint32_t)g.swap_h, g.swap_usage);
+        overlay_present_vulkan(&ov, g.cmd, image, g.swap_format, (uint32_t)g.swap_w, (uint32_t)g.swap_h, g.swap_usage,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     }
 #endif
     image_barrier(image, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
@@ -4062,6 +4065,25 @@ bool native_vk_draw(NativeFrame &frame)
     return ok;
 }
 
+// HP2_PRESENTTRACE=<file>: a line for each picture: when it was given to the screen (or 0: the window had no image free, not shown),
+// the frame, its place between the frame before and it, the times in milliseconds (the GPU's is the picture before's), the draws of the
+// main view and those of them that stand at the frame's place in a picture between two, and the frame's trace
+static void trace_picture(const NativeFrame &frame, bool shown, double game_ms, double wait_ms, double record_ms, double submit_ms)
+{
+    static FILE *const f = getenv("HP2_PRESENTTRACE") ? fopen(getenv("HP2_PRESENTTRACE"), "w") : nullptr;
+    if (!f) return;
+    LARGE_INTEGER t, freq;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&t);
+    unsigned draws = 0, standing = 0;
+    for (const NativeDraw &d : frame.draws)
+        if (d.target == 1 && d.count) draws++, standing += g_between && !d.has_mid;
+    fprintf(f, "%.3f %d %u %.4f %.2f %.2f %.2f %.2f %.2f %u %u", (double)t.QuadPart * 1000.0 / (double)freq.QuadPart, shown ? 1 : 0, frame.number, g_pic_f,
+            game_ms, wait_ms, record_ms, submit_ms, g_gpu_last_ms, draws, standing);
+    for (float v : frame.trace) fprintf(f, " %.6g", v);
+    fputc('\n', f);
+}
+
 static bool draw_frame(const NativeFrame &frame, bool &uploaded)
 {
     if (g.failed) return false;
@@ -4542,6 +4564,7 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
                     submit_ms, fresh_bytes / 1048576.0, staged / 1048576.0, frame.strip_vertices + frame.vertices.size());
         }
     }
+    trace_picture(frame, on_screen, game_ms, wait_ms, record_ms, submit_ms);
     g_cpu_sum[0] += game_ms;
     g_cpu_sum[1] += wait_ms;
     g_cpu_sum[2] += copy_ms;

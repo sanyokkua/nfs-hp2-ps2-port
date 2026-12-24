@@ -682,7 +682,9 @@ int main()
     cores_init();
     cores_thread(CORE_GAME);
     start_vblank_timer();
+#ifndef HP2_HOST_MAIN                       // the Mac's host has read it already, before its settings menu (mac/host_sdl.cpp)
     pc_config_init();
+#endif
     if (!getenv("HP2_NOWINDOW")) {
         const int was = window_dpi_aware();
         fprintf(g_log, "window: the process's DPI awareness was %d, now per monitor\n", was);

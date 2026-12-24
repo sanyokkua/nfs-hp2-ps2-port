@@ -27,12 +27,14 @@ if(NOT GEN_SOURCES)
 endif()
 
 # The runtime files: one list with the players' build (src/mac/sources.txt, mac/build_game.sh). The headless build has no window,
-# renderer or sound of its own: it leaves out the macOS host, the settings menu (src/overlay, third_party/imgui) and native_vk, and
+# renderer or sound of its own: it has the runtime (engine/recomp) alone, without native_vk, and
 # takes nfshp2-web's null backends.
 file(STRINGS src/mac/sources.txt HP2_SOURCES REGEX "^[^#]")
-list(TRANSFORM HP2_SOURCES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 set(RT_COMMON ${HP2_SOURCES})
-list(FILTER RT_COMMON EXCLUDE REGEX "/src/|/third_party/|native_vk")
+list(FILTER RT_COMMON INCLUDE REGEX "^engine/recomp/")
+list(FILTER RT_COMMON EXCLUDE REGEX "native_vk")
+list(TRANSFORM HP2_SOURCES PREPEND ${REPO}/)
+list(TRANSFORM RT_COMMON PREPEND ${REPO}/)
 
 # EE floats: the runtime models the EE's rounding itself; the host must not fuse a*b+c (arm64 clang does by default)
 set(HP2_FLAGS -w -fno-strict-aliasing -ffp-contract=off -include ${MAC}/web/compat_posix.h)
@@ -64,10 +66,10 @@ if(HP2_DEMO_TESTS)
 endif()
 
 # ---- hp2: the game (SDL3 window and sound, Vulkan on MoltenVK) ----
-# SDL3 and the headers as the players get them: tools/build_deps.sh (macOS 15+)
-set(HP2_DEPS ${REPO}/build/deps CACHE PATH "tools/build_deps.sh's output")
+# SDL3 and the headers as the players get them: tools/deps.sh (macOS 15+)
+set(HP2_DEPS ${REPO}/build/deps CACHE PATH "tools/deps.sh's output")
 if(NOT EXISTS ${HP2_DEPS}/lib/libSDL3.0.dylib)
-    message(FATAL_ERROR "run tools/build_deps.sh first (${HP2_DEPS})")
+    message(FATAL_ERROR "run tools/deps.sh first (${HP2_DEPS})")
 endif()
 find_program(GLSLANG glslangValidator REQUIRED)
 set(SHADER_DIR ${RT}/shaders)
@@ -95,20 +97,30 @@ hp2_shader(soft_native.frag native.frag -DSOFT)
 hp2_shader(ms_native_shadow.frag native_shadow.frag -DMSAA)
 add_custom_target(hp2_shaders DEPENDS ${SHADER_HEADERS})
 
-# The settings menu (src/overlay): Dear ImGui 1.92.9 (third_party/imgui, MIT) on Vulkan, with the Roboto Medium font
-# (third_party/fonts, Apache-2.0) compiled in as overlay_font.inc, its bytes as text (mac/build_game.sh makes it with xxd -i).
-file(READ ${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/Roboto-Medium.ttf OVERLAY_FONT_HEX HEX)
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," OVERLAY_FONT_BYTES "${OVERLAY_FONT_HEX}")
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/overlay_font.inc "${OVERLAY_FONT_BYTES}\n")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/Roboto-Medium.ttf)
-set(OVERLAY_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/src/overlay ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui/backends ${CMAKE_CURRENT_BINARY_DIR}/generated)
+# The settings menu (overlay/, the porting kit's): its include folders and its font as text come from overlay.cmake, its files are in
+# sources.txt (mac/build_game.sh makes the same font file with xxd -i).
+file(STRINGS ${REPO}/VERSION OVERLAY_PORT_VERSION LIMIT_COUNT 1)
+option(OVERLAY_BUILD_TESTS "the settings menu's own tests" ON)
+include(${REPO}/overlay/overlay.cmake)
 
 add_executable(hp2 ${HP2_SOURCES} $<TARGET_OBJECTS:hp2_gen>)
 add_dependencies(hp2 hp2_shaders)
 target_compile_options(hp2 PRIVATE ${HP2_FLAGS})
-target_compile_definitions(hp2 PRIVATE HP2_HOST_MAIN IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
-target_include_directories(hp2 PRIVATE ${HP2_INCLUDES} ${OVERLAY_INCLUDES} ${SHADER_OUT} ${HP2_DEPS}/include)
+target_compile_definitions(hp2 PRIVATE HP2_HOST_MAIN OVERLAY_PREFIX="HP2" ${OVERLAY_DEFINITIONS})
+target_include_directories(hp2 PRIVATE ${HP2_INCLUDES} ${OVERLAY_INCLUDE_DIRS} ${REPO}/games/hp2 ${SHADER_OUT} ${HP2_DEPS}/include)
 target_link_libraries(hp2 PRIVATE ${HP2_DEPS}/lib/libSDL3.0.dylib)
 set_target_properties(hp2 PROPERTIES BUILD_RPATH "${HP2_DEPS}/lib" INSTALL_RPATH "@executable_path/../Frameworks")
 target_link_options(hp2 PRIVATE -Wl,-rpath,@executable_path/../Frameworks)
+
+# ---- tests of the settings menu's table, its keys and the player's folders ----
+add_executable(options_test ${REPO}/games/hp2/tests/options_test.cpp ${REPO}/games/hp2/options.cpp ${REPO}/games/hp2/key_sync.cpp
+               ${MAC}/keys.cpp ${RT}/pcconfig.cpp ${OVERLAY_CORE_SOURCES})
+target_compile_options(options_test PRIVATE ${HP2_FLAGS})
+target_compile_definitions(options_test PRIVATE OVERLAY_PREFIX="HP2")
+target_include_directories(options_test PRIVATE ${HP2_INCLUDES} ${OVERLAY_INCLUDE_DIRS} ${REPO}/games/hp2 ${HP2_DEPS}/include)
+target_link_libraries(options_test PRIVATE ${HP2_DEPS}/lib/libSDL3.0.dylib)
+set_target_properties(options_test PROPERTIES BUILD_RPATH "${HP2_DEPS}/lib")
+add_test(NAME options_test COMMAND options_test)
+add_executable(player_paths_test ${REPO}/games/hp2/tests/player_paths_test.cpp ${MAC}/player_paths.cpp)
+target_include_directories(player_paths_test PRIVATE ${MAC} ${REPO}/overlay)
+add_test(NAME player_paths_test COMMAND player_paths_test)

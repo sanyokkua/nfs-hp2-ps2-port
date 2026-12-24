@@ -6,6 +6,8 @@
 // pointer, the motors). The game itself runs on a thread of its own: ps2.cpp's main, built as hp2_game_main (HP2_HOST_MAIN).
 #include "host_input.h"
 #include "host_mac.h"
+#include "key_sync.h"
+#include "keys.h"
 #include "player.h"
 #include "pcconfig.h"
 #include "overlay.h"
@@ -31,60 +33,6 @@ namespace {
 SDL_Window *g_window;
 std::atomic<void *> g_layer{nullptr};
 std::atomic<int> g_px_w{0}, g_px_h{0}, g_hz{0}, g_disp_w{0}, g_disp_h{0};
-
-// ---- keys: SDL's scancodes (the key's place, as Windows' virtual keys mostly are) as virtual-key codes ----
-int vk_of(SDL_Scancode sc)
-{
-    if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z) return 'A' + (sc - SDL_SCANCODE_A);
-    if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9) return '1' + (sc - SDL_SCANCODE_1);
-    if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12) return 0x70 + (sc - SDL_SCANCODE_F1);
-    if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_9) return 0x61 + (sc - SDL_SCANCODE_KP_1);
-    switch (sc) {
-    case SDL_SCANCODE_0: return '0';
-    case SDL_SCANCODE_KP_0: return 0x60;
-    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return 0x0D;
-    case SDL_SCANCODE_ESCAPE: return 0x1B;
-    case SDL_SCANCODE_BACKSPACE: return 0x08;
-    case SDL_SCANCODE_TAB: return 0x09;
-    case SDL_SCANCODE_SPACE: return 0x20;
-    case SDL_SCANCODE_LEFT: return 0x25;
-    case SDL_SCANCODE_UP: return 0x26;
-    case SDL_SCANCODE_RIGHT: return 0x27;
-    case SDL_SCANCODE_DOWN: return 0x28;
-    case SDL_SCANCODE_PAGEUP: return 0x21;
-    case SDL_SCANCODE_PAGEDOWN: return 0x22;
-    case SDL_SCANCODE_END: return 0x23;
-    case SDL_SCANCODE_HOME: return 0x24;
-    case SDL_SCANCODE_INSERT: return 0x2D;
-    case SDL_SCANCODE_DELETE: return 0x2E;
-    case SDL_SCANCODE_CAPSLOCK: return 0x14;
-    case SDL_SCANCODE_LSHIFT: return 0xA0;
-    case SDL_SCANCODE_RSHIFT: return 0xA1;
-    case SDL_SCANCODE_LCTRL: return 0xA2;
-    case SDL_SCANCODE_RCTRL: return 0xA3;
-    case SDL_SCANCODE_LALT: return 0xA4;
-    case SDL_SCANCODE_RALT: return 0xA5;
-    case SDL_SCANCODE_LGUI: return 0x5B;
-    case SDL_SCANCODE_RGUI: return 0x5C;
-    case SDL_SCANCODE_KP_MULTIPLY: return 0x6A;
-    case SDL_SCANCODE_KP_PLUS: return 0x6B;
-    case SDL_SCANCODE_KP_MINUS: return 0x6D;
-    case SDL_SCANCODE_KP_PERIOD: return 0x6E;
-    case SDL_SCANCODE_KP_DIVIDE: return 0x6F;
-    case SDL_SCANCODE_SEMICOLON: return 0xBA;
-    case SDL_SCANCODE_EQUALS: return 0xBB;
-    case SDL_SCANCODE_COMMA: return 0xBC;
-    case SDL_SCANCODE_MINUS: return 0xBD;
-    case SDL_SCANCODE_PERIOD: return 0xBE;
-    case SDL_SCANCODE_SLASH: return 0xBF;
-    case SDL_SCANCODE_GRAVE: return 0xC0;
-    case SDL_SCANCODE_LEFTBRACKET: return 0xDB;
-    case SDL_SCANCODE_BACKSLASH: return 0xDC;
-    case SDL_SCANCODE_RIGHTBRACKET: return 0xDD;
-    case SDL_SCANCODE_APOSTROPHE: return 0xDE;
-    default: return 0;
-    }
-}
 
 void store(int32_t &to, int32_t v) { __atomic_store_n(&to, v, __ATOMIC_RELEASE); }
 
@@ -128,6 +76,7 @@ void mouse_moved(HostInput &in, float x, float y)
 
 // ---- gamepads: the first two SDL has, as pad.cpp's XInput-style mask ----
 SDL_Gamepad *g_pads[2];
+bool g_menu_cursor, g_cursor_shown = true;    // the settings menu has the pointer; the pointer shows (main thread)
 int32_t g_rumble_sent[2] = {-1, -1};
 Uint64 g_rumble_at[2];
 
@@ -235,7 +184,15 @@ void overlay_host_fullscreen(int on)
     g_cfg.fullscreen = on != 0;
     pc_config_save();
 }
-void overlay_host_quit() { quit_now(); }    // Quit Game: as closing the window
+void overlay_host_quit() { quit_now(); }    // Exit Game: as closing the window
+// The pointer: the menu's while it is open. After it closes (and after the window got the focus again) it starts hidden, and the
+// loop below shows it again if the game's screen takes the mouse.
+void overlay_host_cursor(int shown)
+{
+    g_menu_cursor = shown != 0;
+    if (!shown) SDL_HideCursor();
+    g_cursor_shown = shown != 0;
+}
 
 int main(int, char **)
 {
@@ -262,8 +219,13 @@ int main(int, char **)
     view_changed(in);
     store(in.focused, 1);
     pads_open();
-    // the settings menu (src/overlay): its rows before the game's thread starts, its input from the window's events
+    // hp2.ini before the menu and the game's thread, which both use it: a row changed before it was read would save the defaults
+    pc_config_init();
+    // the settings menu (overlay/, games/hp2/options.cpp): its rows before the game's thread starts, its input from the window's events
+    setenv("HP2_PLAYER_DIR", user_dir().c_str(), 1);
     overlay_settings_load();
+    key_sync();
+    overlay_set_dead_zone(g_cfg.pad_deadzone / 100.0f);     // what the menu's input test shows; the game has its own
     overlay_init(g_window);
 
     pthread_attr_t attr;
@@ -275,11 +237,11 @@ int main(int, char **)
         return 1;
     }
 
-    bool cursor_shown = true, fullscreen = false, blocked = false;
+    bool fullscreen = false, blocked = false;
     for (;;) {
         SDL_Event e;
         if (SDL_WaitEventTimeout(&e, 4)) do {
-            if (overlay_event(&e)) continue;    // the settings menu's (F1, Cmd+, Back + Start; everything while it is open)
+            if (overlay_sdl_event(&e)) continue;    // the settings menu's (F1, Cmd+,; everything but releases while it is open)
             switch (e.type) {
             case SDL_EVENT_QUIT: quit_now();
             case SDL_EVENT_KEY_DOWN:
@@ -326,13 +288,14 @@ int main(int, char **)
             }
         } while (SDL_PollEvent(&e));
         overlay_main_tick();
+        key_sync();
         const bool now_blocked = overlay_input_blocked() != 0;
         if (now_blocked && !blocked) keys_release(in);
         blocked = now_blocked;
         pads_frame(in);
         // what the game asks of the window: its pointer, fullscreen (Options > Graphics, hp2.ini)
         const bool want_cursor = __atomic_load_n(&in.cursor_wanted, __ATOMIC_RELAXED) != 0;
-        if (!overlay_is_open() && want_cursor != cursor_shown) (cursor_shown = want_cursor) ? SDL_ShowCursor() : SDL_HideCursor();
+        if (!g_menu_cursor && want_cursor != g_cursor_shown) (g_cursor_shown = want_cursor) ? SDL_ShowCursor() : SDL_HideCursor();
         const bool want_fs = g_cfg.fullscreen != 0;
         if (want_fs != fullscreen) SDL_SetWindowFullscreen(g_window, fullscreen = want_fs);
     }

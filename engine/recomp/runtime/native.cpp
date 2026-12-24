@@ -3577,6 +3577,25 @@ static void hud_between()
     g_hud_prev.swap(now_verts);
 }
 
+// HP2_PRESENTTRACE=<file>: what the world and the main view were as a frame was made; the renderer writes a line for each picture
+// (native_vk.cpp, trace_picture), tools/motion_report.py reads them
+static void trace_frame()
+{
+    static const bool on = getenv("HP2_PRESENTTRACE") != nullptr;
+    if (!on) return;
+    memset(g_frame.trace, 0, sizeof g_frame.trace);
+    const u32 gp = g_pc_ctx->r[28].w[0], world = pc_racing() ? LW(gp - 22120) : 0;
+    if (!world || !LW(world + 28)) return;
+    float *t = g_frame.trace;
+    const u32 car = LW(world + 44), time = LW(gp - 19572), step = LW(gp - 19596);
+    memcpy(t, &time, 4);
+    memcpy(t + 1, &step, 4);
+    if (car) memcpy(t + 2, host(car + 0x60), 12), memcpy(t + 5, host(car + 960), 4);
+    const PackSeen &view = g_packs_seen[1][0];
+    if (view.frame == g_frame_no) memcpy(t + 6, view.p, sizeof view.p), memcpy(t + 22, view.q, sizeof view.q);
+}
+
+
 void native_end_frame()
 {
     log_frame();
@@ -3625,6 +3644,7 @@ void native_end_frame()
     window_cursor_frame();
     native_texture_take_uploads(g_frame.uploads);
     g_frame.number = g_frame_no;
+    trace_frame();
     g_frame.dumping = native_dumping_now();
     g_frame.epoch = g_seen_epoch;
     g_frame.cache_top = g_cache_top;

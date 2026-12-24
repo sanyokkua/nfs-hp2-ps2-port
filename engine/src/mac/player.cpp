@@ -1,8 +1,9 @@
 // NFS Hot Pursuit 2. GPL-3.0-or-later.
 //
-// The player's folder (player.h). The game's files are put in game/ by the installer (installer/install.sh, mac/import_disc.py); the
+// The player's folder (player.h). The game's files are put in game/ by the installer (installer/install_steps.sh, mac/copy_disc.py); the
 // app only checks they are there.
 #include "player.h"
+#include "player_paths.h"
 
 #include <SDL3/SDL.h>
 
@@ -40,14 +41,14 @@ std::string ini_profile(const fs::path &ini)
 
 // Version 0.1.0 kept hp2.ini at the top and one card per PC Profile in saves/<name>/. Now: player/hp2.ini and one card, saves/save.dat
 // (the profile the player last used; the others stay where they are). Done once: nothing happens when the new files exist.
-void migrate(const fs::path &top)
+void migrate(const fs::path &top, const fs::path &saves)
 {
     std::error_code ec;
     if (fs::exists(top / "hp2.ini", ec) && !fs::exists(top / "player" / "hp2.ini", ec)) {
         fs::rename(top / "hp2.ini", top / "player" / "hp2.ini", ec);
         fprintf(stderr, "player: hp2.ini moved to player/%s\n", ec ? " (failed)" : "");
     }
-    const fs::path card = top / "saves" / "save.dat";
+    const fs::path card = saves / "save.dat";
     if (fs::exists(card, ec)) return;
     fs::path from;
     const std::string last = ini_profile(top / "player" / "hp2.ini");
@@ -63,12 +64,13 @@ void migrate(const fs::path &top)
     fprintf(stderr, "player: memory card from %s%s\n", from.c_str(), ec ? " (failed)" : "");
 }
 
-// logs/hp2.log, the earlier runs' as hp2.log.1 .. .5
-void log_to_file()
+// hp2.log in the logs' folder, the earlier runs' as hp2.log.1 .. .5
+void log_to_file(const fs::path &logs)
 {
-    for (int i = 4; i >= 1; i--) rename(("logs/hp2.log." + std::to_string(i)).c_str(), ("logs/hp2.log." + std::to_string(i + 1)).c_str());
-    rename("logs/hp2.log", "logs/hp2.log.1");
-    if (freopen("logs/hp2.log", "w", stderr)) setvbuf(stderr, nullptr, _IOLBF, 0);
+    const std::string log = (logs / "hp2.log").string();
+    for (int i = 4; i >= 1; i--) rename((log + "." + std::to_string(i)).c_str(), (log + "." + std::to_string(i + 1)).c_str());
+    rename(log.c_str(), (log + ".1").c_str());
+    if (freopen(log.c_str(), "w", stderr)) setvbuf(stderr, nullptr, _IOLBF, 0);
 }
 }   // namespace
 
@@ -88,17 +90,18 @@ std::string player_setup()
 {
     const fs::path top = user_dir();
     std::error_code ec;
-    for (const char *d : {"player", "saves", "logs"}) fs::create_directories(top / d, ec);
-    if (chdir(top.c_str()) == 0 && !isatty(2)) log_to_file();     // started from Finder
-    migrate(top);
-    if (!getenv("HP2_MEMCARD")) setenv("HP2_MEMCARD", (top / "saves").c_str(), 1);    // one card, no PC Profiles
+    const PlayerPaths at = player_paths(top.string());
+    for (const fs::path &d : {top / "player", fs::path(at.saves), fs::path(at.logs)}) fs::create_directories(d, ec);
+    if (!isatty(2)) log_to_file(at.logs);     // started from Finder
+    migrate(top, at.saves);
+    if (!getenv("HP2_MEMCARD")) setenv("HP2_MEMCARD", at.saves.c_str(), 1);    // one card, no PC Profiles
     if (chdir((top / "player").c_str()) != 0) fprintf(stderr, "player: no folder %s\n", (top / "player").c_str());
     if (const char *data = getenv("HP2_DATA")) return data;
-    const fs::path game = top / "game";
+    const fs::path game = at.game;
     if (installed(game)) return game.string();
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle,
                              "The game's files are not installed.\n\nOpen \"NFS Hot Pursuit 2 Installer\" (from the download's disk image) "
-                             "and choose your disc image: it puts them in ~/Library/Application Support/NFS Hot Pursuit 2/game.",
+                             "and choose your disc image, or Rebuild.",
                              nullptr);
     return "";
 }
