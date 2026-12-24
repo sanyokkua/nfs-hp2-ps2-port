@@ -38,8 +38,9 @@ static void places()
         for (double at : p.next(90)) all.push_back(frame + at);
     CHECK(all.size() == 6);
     for (size_t i = 0; i < all.size(); i++) CHECK(near(all[i], (i + 1) * 2.0 / 3));
+    CHECK(picture::rate_for(1000, 120, true) == 120 && picture::rate_for(1000, 120, false) == 1000 && picture::rate_for(1000, 0, true) == 1000);
     CHECK(picture::rate_for(240, 120, true) == 120 && picture::rate_for(240, 120, false) == 240);
-    CHECK(picture::rate_for(120, 60, true) == 0 && picture::rate_for(60, 120, true) == 0 && picture::rate_for(1000, 60, true) == 1000);
+    CHECK(picture::rate_for(120, 60, true) == 0 && picture::rate_for(60, 120, true) == 0 && picture::rate_for(1000, 60, true) == 0);
 }
 
 static void levels()

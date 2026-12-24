@@ -71,8 +71,9 @@ private:
 // the rate that is drawn: with VSync no more than the screen has; 0: the game's own frames alone
 inline int rate_for(int asked, int screen_hz, bool vsync)
 {
-    if (asked >= 1000) return asked;        // unlimited: as many as there is time for
+    // unlimited too: made without a clock, each picture waits a refresh for the screen, and a 120 Hz screen got 60
     if (vsync && screen_hz > 0) asked = std::min(asked, screen_hz);
+    if (asked >= 1000) return asked;        // unlimited: as many as there is time for
     return asked > 60 ? asked : 0;
 }
 }   // namespace picture
