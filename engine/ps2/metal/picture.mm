@@ -349,6 +349,7 @@ public:
     }
     void draw()
     {
+        if (g_now == g_previous) g_now = unused_colour();       // the last frame's picture is read while this one is made
         shadow_map();
         // the pictures between two frames keep the mirror and the reflections of the frame before, unless the frame has them drawn too
         if (last_ || f.mid_views) mirror(), reflections();
