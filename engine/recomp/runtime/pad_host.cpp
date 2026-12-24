@@ -4,7 +4,9 @@
 #include "pad.h"
 
 #include "host_input.h"
-#include "pcconfig.h"
+#include "settings.h"
+
+int g_pad_steering_now = 100;
 
 #include <atomic>
 #include <cmath>
@@ -58,7 +60,7 @@ PadState pad_read(int slot)
     if (ps.lt > 30) ps.mask |= 0x10000;
     if (ps.rt > 30) ps.mask |= 0x20000;
     const int kRightDead = 8689;
-    int dead = g_cfg.pad_deadzone * 32768 / 100;
+    int dead = settings.dead_zone * 32768 / 100;
     ps.sticks[0] = axis(r.axis[0], kRightDead);
     ps.sticks[1] = axis(r.axis[1], kRightDead);
     ps.sticks[2] = axis(r.axis[2], dead, g_pad_steering_now);

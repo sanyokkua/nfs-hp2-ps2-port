@@ -5,8 +5,8 @@
 #include <mutex>
 
 #include "hw.h"
-#include "pcconfig.h"
-#include "pclang.h"
+#include "settings.h"
+#include "texts.h"
 
 #include <functional>
 #include <algorithm>
@@ -207,10 +207,6 @@ struct PostPush {
 // port's own particles are simply at that time (native.vert). g_between: the picture is not the frame itself. What a frame does
 // once (the copy for the next frame's blend with the last picture, the depth the sun's flare reads, the pictures taken for the
 // tests) is left to its last picture, g_pic_last.
-// the graphics cards there are, by name, and the one that draws (setup; native_vk_gpus for the menu)
-static std::mutex g_gpu_mutex;
-static std::vector<std::string> g_gpu_names;
-static std::string g_gpu_now;
 static bool g_between;
 static float g_pic_f = 1.0f;
 // Particles: High, the soft sprites: this picture has its copy of the depth, and the port's sprites from here on are drawn as balls
@@ -1186,29 +1182,6 @@ static bool setup()
     VkPhysicalDevice pd[8], phys = VK_NULL_HANDLE;
     vkEnumeratePhysicalDevices(inst, &n, pd);
     uint32_t family = UINT32_MAX;
-    // The player's own choice first (Options > Graphics > Resolution > Select GPU; hp2.ini's gpu, by name; the user, 2026-11-17), if it is
-    // there and can show on the window. And the names of all of them, for that menu.
-    {
-        std::vector<std::string> names;
-        for (uint32_t i = 0; i < n; i++) {
-            VkPhysicalDeviceProperties p;
-            vkGetPhysicalDeviceProperties(pd[i], &p);
-            if (std::find(names.begin(), names.end(), std::string(p.deviceName)) == names.end()) names.push_back(p.deviceName);
-            if (phys || !g_cfg.gpu[0] || strcmp(p.deviceName, g_cfg.gpu)) continue;
-            uint32_t qn = 16;
-            VkQueueFamilyProperties qp[16];
-            vkGetPhysicalDeviceQueueFamilyProperties(pd[i], &qn, qp);
-            for (uint32_t q = 0; q < qn && !phys; q++) {
-                VkBool32 shows = VK_FALSE;
-                vkGetPhysicalDeviceSurfaceSupportKHR(pd[i], q, g.surface, &shows);
-                if ((qp[q].queueFlags & VK_QUEUE_GRAPHICS_BIT) && shows) phys = pd[i], family = q;
-            }
-            if (!phys) fprintf(g_hle_log, "native: %s, the card chosen, cannot show on the window: another is taken\n", p.deviceName);
-        }
-        if (g_cfg.gpu[0] && !phys) fprintf(g_hle_log, "native: the card chosen (%s) is not there or cannot be used: the game chooses\n", g_cfg.gpu);
-        std::lock_guard<std::mutex> hold(g_gpu_mutex);
-        g_gpu_names = names;
-    }
     for (int want_discrete = 1; want_discrete >= 0 && !phys; want_discrete--)
         for (uint32_t i = 0; i < n && !phys; i++) {
             VkPhysicalDeviceProperties p;
@@ -1226,12 +1199,6 @@ static bool setup()
         }
     if (!phys) return false;
     g.phys = phys;
-    {
-        VkPhysicalDeviceProperties p;
-        vkGetPhysicalDeviceProperties(phys, &p);
-        std::lock_guard<std::mutex> hold(g_gpu_mutex);
-        g_gpu_now = p.deviceName;
-    }
     vkGetPhysicalDeviceMemoryProperties(phys, &g.mem);
     bool exclusive_ext = false, portability_subset = false;
     {
@@ -1299,8 +1266,8 @@ static bool setup()
 // the picture's size, the multisampling, the filter: what the settings say
 static uint64_t settings_key()
 {
-    const uint32_t rest = (uint32_t)(g_cfg.msaa() << 8 | g_cfg.aniso << 16 | (g_cfg.aa_mode == 2) << 24 | (g_cfg.reflections == 2) << 25 |
-                                     (g_cfg.shadows >= 2 ? g_cfg.shadows - 1 : 0) << 26);
+    const uint32_t rest = (uint32_t)(settings.samples() << 8 | settings.aniso << 16 | (settings.aa_mode == 2) << 24 | (settings.reflections == 2) << 25 |
+                                     (settings.shadows >= 2 ? settings.shadows - 1 : 0) << 26);
     return (uint64_t)(uint32_t)native_aspect() << 32 | rest;
 }
 
@@ -1329,9 +1296,9 @@ static int lines_now()
         window_pixels(w, h);
     }
     if (w <= 0 || h <= 0) return 0;         // no area (minimized): what there was stays
-    if (g_cfg.fullscreen && g_cfg.fs_w > 0 && g_cfg.fs_h > 0) w = std::min(w, g_cfg.fs_w), h = std::min(h, g_cfg.fs_h);
+    if (settings.fullscreen && settings.full_w > 0 && settings.full_h > 0) w = std::min(w, settings.full_w), h = std::min(h, settings.full_h);
     const int lines = std::min(h, w * 3 / 4);
-    return std::clamp((lines * std::clamp(g_cfg.render_scale, 20, 200) + 50) / 100, 224, 4320);
+    return std::clamp((lines * std::clamp(settings.render_scale, 20, 200) + 50) / 100, 224, 4320);
 }
 
 // Each frame: the window's size as the picture is to follow it. A size that stays a quarter of a second counts, so a window being dragged
@@ -1360,15 +1327,15 @@ static bool setup_resources()
     const VkPhysicalDeviceProperties &props = g.props;
     const uint32_t family = g.family;
     static const bool exact = getenv("HP2_NATIVEEXACT") != nullptr;
-    g.aniso = !exact && g.can_aniso ? std::min(g_cfg.aniso, (int)props.limits.maxSamplerAnisotropy) : 0;
+    g.aniso = !exact && g.can_aniso ? std::min(settings.aniso, (int)props.limits.maxSamplerAnisotropy) : 0;
     g.samples = VK_SAMPLE_COUNT_1_BIT;
-    if (!exact && g_cfg.msaa() > 1 && props.apiVersion >= VK_API_VERSION_1_2) {
+    if (!exact && settings.samples() > 1 && props.apiVersion >= VK_API_VERSION_1_2) {
         VkSampleCountFlags can = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts;
-        for (int s = g_cfg.msaa(); s >= 2 && g.samples == VK_SAMPLE_COUNT_1_BIT; s /= 2)
+        for (int s = settings.samples(); s >= 2 && g.samples == VK_SAMPLE_COUNT_1_BIT; s /= 2)
             if (can & (VkSampleCountFlags)s) g.samples = (VkSampleCountFlagBits)s;
     }
 
-    ENV_SIZE = !exact && g_cfg.reflections == 2 ? 128 : 64;
+    ENV_SIZE = !exact && settings.reflections == 2 ? 128 : 64;
     SPHERE_SIZE = ENV_SIZE * 4;
     {
         const int lines = g_lines ? g_lines : 720;
@@ -1635,7 +1602,7 @@ static bool setup_resources()
     // and the map of the cars as the sun sees them: depth alone
     {
         // Ultra (a test setting, the user, 2026-11-17): 1024, a map of 8192 x 8192, 256 MB; not on a card with no image that large
-        g.shadow_cell = g_cfg.shadows >= 3 ? 1024 : g_cfg.shadows == 2 ? 512 : 256;
+        g.shadow_cell = settings.shadows >= 3 ? 1024 : settings.shadows == 2 ? 512 : 256;
         if ((uint32_t)(g.shadow_cell * kShadowRows) > g.props.limits.maxImageDimension2D) g.shadow_cell = 512;
         g.shadow_ready = false;
         if (!make_image(g.shadow_map, g.shadow_view, VK_FORMAT_D32_SFLOAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -2227,7 +2194,7 @@ static bool setup_resources()
     // SMAA: two images of the picture's size for the edges and the weights, the two tables, and a pipeline a pass
     g.smaa = false;
     static const bool exact_smaa = getenv("HP2_NATIVEEXACT") != nullptr;
-    if (g_cfg.aa_mode == 2 && !exact_smaa) {
+    if (settings.aa_mode == 2 && !exact_smaa) {
         VkImageView ev, wv, av, sv2;
         const VkImageUsageFlags target = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         const VkImageUsageFlags table = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -2377,7 +2344,7 @@ static void copy_scene();
 static void grade_picture(const NativeFrame &frame)
 {
     static const bool exact = getenv("HP2_NATIVEEXACT") != nullptr;
-    if (exact || (g_cfg.brightness == 0 && g_cfg.contrast == 100 && g_cfg.gamma == 100)) return;
+    if (exact || (settings.brightness == 0 && settings.contrast == 100 && settings.gamma == 100)) return;
     copy_scene();
     float ox, sx, sy;
     active_region(frame, ox, sx, sy);
@@ -2392,7 +2359,7 @@ static void grade_picture(const NativeFrame &frame)
     vkCmdSetScissor(g.cmd, 0, 1, &sc);
     vkCmdBindPipeline(g.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g.grade_pipeline);
     vkCmdBindDescriptorSets(g.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g.grade_layout, 0, 1, &g.grade_set, 0, nullptr);
-    const float push[3] = {g_cfg.brightness / 100.0f, g_cfg.contrast / 100.0f, g_cfg.gamma / 100.0f};
+    const float push[3] = {settings.brightness / 100.0f, settings.contrast / 100.0f, settings.gamma / 100.0f};
     vkCmdPushConstants(g.cmd, g.grade_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, push);
     vkCmdDraw(g.cmd, 3, 1, 0, 0);
     vkCmdEndRenderPass(g.cmd);
@@ -2428,7 +2395,7 @@ static void smaa_picture()
         float rt[4], threshold;
         int steps, diag, corner;
     } push = {{1.0f / W, 1.0f / H, (float)W, (float)H}, 0.1f, 16, 8, 25};
-    if (g_cfg.aa_level >= 4) push.threshold = 0.05f, push.steps = 32, push.diag = 16;
+    if (settings.aa_level >= 4) push.threshold = 0.05f, push.steps = 32, push.diag = 16;
     const VkViewport vp = {0, 0, (float)W, (float)H, 0, 1};
     const VkRect2D sc = {{0, 0}, {(uint32_t)W, (uint32_t)H}};
     const VkDescriptorSet sets[3][3] = {{g.smaa_scene_set}, {g.smaa_edges_set, g.smaa_area_set, g.smaa_search_set}, {g.smaa_scene_set, g.smaa_weights_set}};
@@ -3288,7 +3255,7 @@ static void make_swapchain(int w, int h)
     // VSync (the setting): on, every driver's FIFO, the one mode they all have, a frame shown whole at the screen's refresh. Off, shown at
     // once (it may tear), or by a mailbox where the driver has no such mode. The game keeps its own time either way: a frame that finds no
     // image free is not shown, it does not wait.
-    g.swap_vsync = g_cfg.vsync != 0;
+    g.swap_vsync = settings.vsync != 0;
     VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
     if (!g.swap_vsync) {
         int best_mode = 0;
@@ -3427,7 +3394,7 @@ void native_notice_saved()
 static void draw_notice(VkImage image, int right, int bottom, VkDeviceSize place)
 {
     if (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() >= g_notice_until) return;
-    // A to Z, 5 x 7, a row a byte; the word in the language in use (pclang.h), capitals without their accents
+    // A to Z, 5 x 7, a row a byte; the word in the language in use (texts.h), capitals without their accents
     static const uint8_t kLetter[26][7] = {
         {14, 17, 17, 31, 17, 17, 17}, {30, 17, 17, 30, 17, 17, 30}, {14, 17, 16, 16, 16, 17, 14}, {30, 17, 17, 17, 17, 17, 30},
         {31, 16, 16, 30, 16, 16, 31}, {31, 16, 16, 30, 16, 16, 16}, {14, 17, 16, 23, 17, 17, 15}, {17, 17, 17, 31, 17, 17, 17},
@@ -3439,7 +3406,7 @@ static void draw_notice(VkImage image, int right, int bottom, VkDeviceSize place
     // Latin-1's letters with accents, 0xC0..0xFF, as the letter without
     static const char kPlain[65] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
     std::string word;
-    for (unsigned char ch : tr("SAVED")) {
+    for (unsigned char ch : text(SAVED)) {
         char c = ch >= 0xc0 ? kPlain[ch - 0xc0] : (char)ch;
         c = (char)toupper((unsigned char)c);
         if ((c >= 'A' && c <= 'Z') || c == ' ') word += c;
@@ -3471,7 +3438,7 @@ static void draw_notice(VkImage image, int right, int bottom, VkDeviceSize place
 static FpsMeter g_meter;
 static void draw_fps(VkImage image, const FpsBox &pic)
 {
-    const FpsLayout l = fps_layout(g_meter.rate, g_meter.slowest_ms, g_cfg.fps_corner, g_cfg.fps_size, pic);
+    const FpsLayout l = fps_layout(g_meter.rate, g_meter.slowest_ms, settings.fps_corner, settings.fps_size, pic);
     // a patch of each colour in the first half of the buffer, as large as the largest box; the swap chain is BGRA or RGBA
     const int side = l.edge.empty() ? 0 : l.edge[0].w;
     const VkDeviceSize patch = (VkDeviceSize)side * side * 4;
@@ -3543,7 +3510,7 @@ static void blit_to_window(VkImage image, const NativeFrame &frame)
     vkCmdBlitImage(g.cmd, g.color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl,
                    VK_FILTER_LINEAR);          // the same size as a rule; another only while the window changes
     after_write();
-    if (g_cfg.show_fps) draw_fps(image, {bx, by, bw, bh});
+    if (settings.show_fps) draw_fps(image, {bx, by, bw, bh});
     after_write();
     draw_notice(image, bx + bw, by + bh, kFpsBytes / 2);
     {   // the settings menu over all of it. Every frame: it takes its input here too, and draws nothing while it is closed
@@ -3642,7 +3609,7 @@ static void copy_scene()
 static void dither_picture(const NativeFrame &frame)
 {
     static const bool exact = getenv("HP2_NATIVEEXACT") != nullptr;
-    if (exact || !g_cfg.deband) return;
+    if (exact || !settings.dithering) return;
     copy_scene();
     float ox, sx, sy;
     active_region(frame, ox, sx, sy);
@@ -3747,8 +3714,8 @@ static void draw_fx(const NativeFrame &frame, const NativeFx &f, int row)
         memcpy(ao.to, f.m, sizeof ao.to);
         ao.view[0] = ao_vp.x, ao.view[1] = ao_vp.y, ao.view[2] = ao_vp.width, ao.view[3] = ao_vp.height;
         // (the user, 2026-11-17: it works, and far too faint. It was 0.8 m and 0.75; hp2.ini has both now)
-        ao.rect[0] = (float)g_cfg.ao_reach * 0.01f;         // the reach in metres
-        ao.rect[1] = (float)g_cfg.ao_strength * 0.01f;      // the strength
+        ao.rect[0] = (float)settings.occlusion_reach * 0.01f;         // the reach in metres
+        ao.rect[1] = (float)settings.occlusion_strength * 0.01f;      // the strength
         ao.rect[2] = 2.0f;                  // the image is half the picture each way
         VkClearValue none = {};
         VkRenderPassBeginInfo ab = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -3881,13 +3848,6 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded);
 std::atomic<uint32_t> g_native_epoch{0};
 static std::vector<NativeTexUpload> g_tex_pending;      // decoded and not yet on the GPU, in order
 
-void native_vk_gpus(std::vector<std::string> &names, std::string &now)
-{
-    std::lock_guard<std::mutex> hold(g_gpu_mutex);
-    names = g_gpu_names;
-    now = g_gpu_now;
-}
-
 // the screen the window is on: its refresh rate, 0: not known
 int native_vk_screen_hz()
 {
@@ -3910,12 +3870,12 @@ static int picture_rate(int asked)
     int rate = asked;
     const int hz = native_vk_screen_hz();
     if (rate >= 1000) return rate;          // Unlimited: no rate of its own (native_vk_draw)
-    if (g_cfg.vsync && hz && rate > hz) rate = hz;
+    if (settings.vsync && hz && rate > hz) rate = hz;
     if (rate <= 60) rate = 0;
     static int told = -1;
     if (told != rate) {
         told = rate;
-        fprintf(g_hle_log, "native: frame rate %d asked: the screen has %d Hz, VSync is %s: %d pictures a second%s\n", asked, hz, g_cfg.vsync ? "on" : "off",
+        fprintf(g_hle_log, "native: frame rate %d asked: the screen has %d Hz, VSync is %s: %d pictures a second%s\n", asked, hz, settings.vsync ? "on" : "off",
                 rate ? rate : 60, rate ? ", the game's 60 frames with pictures between them" : " (the game's frames alone)");
     }
     return rate;
@@ -4029,7 +3989,7 @@ bool native_vk_draw(NativeFrame &frame)
             if (frame.world_now > 0 && !at_once) {
                 LARGE_INTEGER f;
                 QueryPerformanceFrequency(&f);
-                wait_due(due, f.QuadPart / pc_world_rate());
+                wait_due(due, f.QuadPart / settings.race_steps());
             } else due = 0;
             ok = draw_frame(frame, uploaded);
         }
@@ -4432,7 +4392,7 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
         // of a window that is changing, and where Windows scales a window they are not the same numbers at all. A swapchain the surface's
         // size still fits stays, whatever the client size has become.
         bool resized = cw != g.swap_cw || ch != g.swap_ch;
-        bool again = !g.swapchain || g.swap_stale || g.swap_vsync != (g_cfg.vsync != 0);
+        bool again = !g.swapchain || g.swap_stale || g.swap_vsync != (settings.vsync != 0);
         if (!again && (resized || g.swap_check)) {
             g.swap_check = false;
             VkSurfaceCapabilitiesKHR caps;

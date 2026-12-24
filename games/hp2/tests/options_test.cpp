@@ -1,13 +1,15 @@
 // NFS Hot Pursuit 2. GPL-3.0-or-later.
 //
-// The game's table for the settings menu: the kit's rules for rows, every setting of 0.2.0 is there and reaches g_cfg, and the
+// The game's table for the settings menu: the kit's rules for rows, every setting of 0.2.0 is there and reaches settings, and the
 // controls table and hp2.ini keep one set of keys (key_sync.h).
 #include "core/overlay_core.h"
+#include "game.h"
 #include "key_sync.h"
 #include "keys.h"
 #include "overlay.h"
-#include "pcconfig.h"
-#include "pclang.h"
+#include "settings.h"
+#include "menus.h"
+#include "texts.h"
 #include "tests/null_draw.h"
 #include "tests/test.h"
 
@@ -26,27 +28,21 @@ using namespace ov;
 static int g_jobs, g_language;
 static bool g_cheats[4];
 void window_view_size(int &w, int &h) { w = 1600, h = 1000; }
-void window_set_fullscreen(bool on) { g_cfg.fullscreen = on; }
+void window_set_fullscreen(bool on) { settings.fullscreen = on; }
 bool native_vk_limits(int &aa, int &aniso) { aa = 4, aniso = 16; return true; }
 void host_display_pixels(int &w, int &h) { w = 3456, h = 2234; }
 void host_view_pixels(int &w, int &h) { w = 1600, h = 1000; }
 int host_refresh_hz() { return 120; }
-void pc_game_job(std::function<void()> f) { g_jobs++; f(); }
-bool pc_cheats_on(int s) { return g_cheats[s]; }
+void game::later(std::function<void()> f) { g_jobs++; f(); }
+bool cheats_on(int s) { return g_cheats[s]; }
 static int g_eggs[9];
 FILE *g_hle_log = stderr;
-bool pc_cheat_on(int entry) { return g_eggs[entry] != 0; }
-void pc_cheat_set(int entry, bool on) { g_eggs[entry] = on; }
-void pc_cheats_set(int s, bool on) { g_cheats[s] = on; }
-const std::vector<PcLanguage> &pc_languages()
-{
-    static const std::vector<PcLanguage> l = {{"ENGLISH", "English", 0}, {"FRENCH", "French", 1}};
-    return l;
-}
-bool pc_racing() { return false; }
-void pc_retranslate() {}
-int pc_language_index() { return g_language; }
-void pc_language_choose(int i) { g_language = i; }
+bool cheat_on(int entry) { return g_eggs[entry] != 0; }
+void cheat_set(int entry, bool on) { g_eggs[entry] = on; }
+void cheats_set(int s, bool on) { g_cheats[s] = on; }
+bool game::racing() { return false; }
+int language_now() { return g_language; }
+void language_choose(int i) { g_language = i; }
 extern "C" void overlay_host_quit(void) {}
 extern "C" void overlay_host_fullscreen(int) {}
 
@@ -60,7 +56,7 @@ int main()
     setenv("HOME", tmpl, 1);
     setenv("HP2_PLAYER_DIR", tmpl, 1);
     setenv("HP2_INI", ini.c_str(), 1);
-    pc_config_init();
+    settings_load();
     core_load();
     core_init(0);
     key_sync();
@@ -109,7 +105,7 @@ int main()
     CHECK(g_jobs > 0);                                          // the cheats and the language went to the game's thread
 
     // ---- the keys ----
-    const PcConfig fresh;
+    const Settings fresh;
     int lines = 0;
     const OverlayControl *controls = overlay_game_controls(&lines);
     CHECK(lines == 13);
@@ -120,38 +116,56 @@ int main()
 
     input_map_bind(*overlay_input_map(), PS_CROSS, "W");        // W was player 2's accelerator
     key_sync();
-    CHECK(g_cfg.key[PCB_CROSS][0] == 'W' && g_cfg.key2[PCB_CROSS][0] == 0);
+    CHECK(settings.keys[0].of[BUTTON_CROSS] == 'W' && settings.keys[1].of[BUTTON_CROSS] == 0);
     input_map_bind(*overlay_input_map(), PS_CROSS, "Down");     // the table swaps: Brake gets W
     key_sync();
-    CHECK(g_cfg.key[PCB_CROSS][0] == 0x28 && g_cfg.key[PCB_SQUARE][0] == 'W');
+    CHECK(settings.keys[0].of[BUTTON_CROSS] == 0x28 && settings.keys[0].of[BUTTON_SQUARE] == 'W');
     input_map_bind(*overlay_input_map(), PS_CROSS, "F");        // Zone Freeze's: it leaves it
     key_sync();
-    CHECK(g_cfg.key[PCB_CROSS][0] == 'F' && g_cfg.key_zone[0][0] == 0);
+    CHECK(settings.keys[0].of[BUTTON_CROSS] == 'F' && settings.keys[0].of[ZONE_FREEZE] == 0);
     input_map_bind(*overlay_input_map(), PS_CROSS, "Escape");   // pauses, always: refused
     key_sync();
-    CHECK(g_cfg.key[PCB_CROSS][0] == 'F' && table_key(PS_CROSS) == "F");
+    CHECK(settings.keys[0].of[BUTTON_CROSS] == 'F' && table_key(PS_CROSS) == "F");
 
-    PcConfig kept = g_cfg;                                      // saved: read again as at the next start
-    g_cfg = PcConfig();
-    pc_config_init();
-    CHECK(!memcmp(kept.key, g_cfg.key, sizeof kept.key) && !memcmp(kept.key_zone, g_cfg.key_zone, sizeof kept.key_zone));
+    Settings kept = settings;                                      // saved: read again as at the next start
+    settings = Settings();
+    settings_load();
+    CHECK(!memcmp(kept.keys, settings.keys, sizeof kept.keys));
 
     CHECK(access(ini.c_str(), R_OK) == 0 && access((ini + ".new").c_str(), F_OK) != 0);     // saved whole, nothing left beside it
     CHECK(mkdir((ini + ".new").c_str(), 0700) == 0);            // it cannot be written now: the file of before stays
-    g_cfg.volume = 30;
-    pc_config_save();
+    settings.volume = 30;
+    ::settings_save();
     CHECK(rmdir((ini + ".new").c_str()) == 0);
-    g_cfg = PcConfig();
-    pc_config_init();
-    CHECK(g_cfg.volume == 100 && g_cfg.key[PCB_CROSS][0] == 'F');
+    settings = Settings();
+    settings_load();
+    CHECK(settings.volume == 100 && settings.keys[0].of[BUTTON_CROSS] == 'F');
 
     by["Player 1's keys"]->action();                            // changed elsewhere: the table follows
     key_sync();
-    CHECK(!memcmp(g_cfg.key, fresh.key, sizeof fresh.key) && !memcmp(g_cfg.key_zone, fresh.key_zone, sizeof fresh.key_zone));
+    CHECK(!memcmp(&settings.keys[0], &fresh.keys[0], sizeof(Keys)));
     CHECK(table_key(PS_CROSS) == "Up" && table_key(PS_SQUARE) == "Down");
 
     by["Zone Zoom / Road Block"]->set(0);                       // None
-    CHECK(g_cfg.key_zone[1][0] == 0);
+    CHECK(settings.keys[0].of[ZONE_ZOOM] == 0);
+
+    // ---- a file of 0.2.0: every value is read, and stays through a save ----
+    setenv("HP2_INI", (top + "/old.ini").c_str(), 1);
+    CHECK(system(("cp '" OLD_SETTINGS "' '" + top + "/old.ini'").c_str()) == 0);
+    for (int pass = 0; pass < 2; pass++) {
+        settings = Settings();
+        settings_load();
+        const Settings &s = settings;
+        CHECK(s.fullscreen == 1 && s.window_w == 1280 && s.window_h == 800 && s.full_w == 1920 && s.full_h == 1200);
+        CHECK(s.render_scale == 160 && s.aspect == 3 && s.aa_mode == 1 && s.aa_level == 2 && s.aniso == 16 && s.dithering == 1);
+        CHECK(s.ambient_occlusion == 1 && s.occlusion_reach == 200 && s.occlusion_strength == 90 && s.shadow_softness == 50);
+        CHECK(s.brightness == 10 && s.contrast == 110 && s.gamma == 120 && s.frame_rate == 120 && s.vsync == 0 && s.draw_distance == 300);
+        CHECK(s.max_detail == 0 && s.particles == 1 && s.shadows == 2 && s.reflections == 1 && s.show_fps == 1 && s.fps_corner == 3 && s.fps_size == 2);
+        CHECK(s.volume == 70 && s.debug_menu == 1 && s.language == "GERMAN" && s.second_player == 1);
+        CHECK(s.dead_zone == 10 && s.steering == 130 && s.icons == 2);
+        CHECK(s.keys[0].of[BUTTON_CROSS] == 73 && s.keys[0].of[ZONE_FREEZE] == 70 && s.keys[1].of[BUTTON_L2] == 51 && s.keys[1].of[BUTTON_R3] == 162);
+        ::settings_save();
+    }
 
     const std::string cmd = "rm -r '" + top + "'";
     CHECK(system(cmd.c_str()) == 0);

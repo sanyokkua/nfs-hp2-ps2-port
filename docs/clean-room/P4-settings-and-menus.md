@@ -66,7 +66,7 @@ All addresses are of SLUS-20362. `gp` is the program's data pointer.
 ## 5. Texts, languages, button icons
 - GAME: a language's table (chunk + 8): language +72, hashes +76, ids +80, pool size +84, hash table +88, id table +92, pool +96; table entries are
   {key, offset into the pool}; both tables lead to the same offset. The characters 0x80..0x8D are button icons.
-- PORT: files `data/lang/<NAME>.txt`: `@name`, `@slot 6|7`, `@file`, `#id<TAB>text`, `English<TAB>text`, `;` comments, UTF-8 to Latin-1, `\xNN`.
+- DEAD: the files `data/lang/<NAME>.txt`, and with them languages of a player's own. DESIGN: the port's few words are in `games/hp2/texts.cpp`, in our words.
 - PORT: English texts that speak of a memory card or a PS2 controller are worded for a Mac. The title's line says which button to press.
 - GAME: icons are glyphs of the font BUTTONSOUT (128 x 256, 4 bits, laid out as a 32-bit upload); glyph record: x +4, y +8, w +12, h +16, advance +20;
   icon number n is drawn by character n of the 30 characters at 0x2F09C0.

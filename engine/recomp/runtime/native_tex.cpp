@@ -12,7 +12,8 @@
 #include <string>
 #include <unordered_map>
 
-#include "pcmenu.h"
+#include "button_icons.h"
+#include "game.h"
 #include "png_read.h"
 
 // A flagged level goes to the GS as a PSMCT32 image, half as wide and half (8 bits) or a quarter (4 bits) as tall, and is read as
@@ -384,7 +385,7 @@ static NativeTexture *native_texture_now(uint32_t info, uint32_t frame)
     t.raw_bytes = raw_bytes;
     // the two that show the keys: a sample of the pixels can miss one key's name changing
     const bool replay_bar = !strcmp((const char *)host(info + 8), "REPLAYBOTTOM_NEW");
-    if (replay_bar || !strcmp((const char *)host(info + 8), "BUTTONSOUT")) sum ^= pc_replay_bar_stamp() * 0x9e3779b1u;
+    if (replay_bar || !strcmp((const char *)host(info + 8), "BUTTONSOUT")) sum ^= button_icons_version() * 0x9e3779b1u;
     u8 til = LB(info + 0x4c);
     t.repeat_s = til & 1;
     t.repeat_t = (til & 2) != 0;
@@ -466,7 +467,7 @@ static NativeTexture *native_texture_now(uint32_t info, uint32_t frame)
     }
     t.upscaled = false;
     snprintf(t.name, sizeof t.name, "%s", (const char *)host(info + 8));
-    if (replay_bar && w == 640 && h >= 62) pc_replay_bar_retouch(t.px.data(), t.w);
+    if (replay_bar && w == 640 && h >= 62) replay_bar_icons(t.px.data(), t.w);
     replace_texture(t, (const char *)host(info + 8), px, bytes, pal, pal_bytes, w, h);
     if (!strncmp((const char *)host(info + 8), "FONT_", 5)) {
         t.font_alpha.resize((size_t)t.w * t.h);

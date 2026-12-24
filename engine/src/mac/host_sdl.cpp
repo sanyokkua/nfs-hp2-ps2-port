@@ -9,7 +9,7 @@
 #include "key_sync.h"
 #include "keys.h"
 #include "player.h"
-#include "pcconfig.h"
+#include "settings.h"
 #include "overlay.h"
 
 #include <SDL3/SDL.h>
@@ -26,7 +26,7 @@
 
 int hp2_game_main();
 void host_input_publish() {}
-void pc_save_on_exit();
+void save_when_leaving();
 
 namespace {
 SDL_Window *g_window;
@@ -155,7 +155,7 @@ void keys_release(HostInput &in)
 
 [[noreturn]] void quit_now()
 {
-    pc_save_on_exit();          // the profile's save, as the Windows window's WM_DESTROY
+    save_when_leaving();          // the profile's save, as the Windows window's WM_DESTROY
     fflush(nullptr);
     _exit(0);
 }
@@ -178,8 +178,8 @@ void host_display_pixels(int &w, int &h) { w = g_disp_w, h = g_disp_h; }
 // the settings menu's requests (overlay.h), on this thread: fullscreen is hp2.ini's, which the loop below follows
 void overlay_host_fullscreen(int on)
 {
-    g_cfg.fullscreen = on != 0;
-    pc_config_save();
+    settings.fullscreen = on != 0;
+    settings_save();
 }
 void overlay_host_quit() { quit_now(); }    // Exit Game: as closing the window
 // The pointer: the menu's while it is open. After it closes (and after the window got the focus again) it starts hidden, and the
@@ -217,12 +217,12 @@ int main(int, char **)
     store(in.focused, 1);
     pads_open();
     // hp2.ini before the menu and the game's thread, which both use it: a row changed before it was read would save the defaults
-    pc_config_init();
+    settings_load();
     // the settings menu (overlay/, games/hp2/options.cpp): its rows before the game's thread starts, its input from the window's events
     setenv("HP2_PLAYER_DIR", user_dir().c_str(), 1);
     overlay_settings_load();
     key_sync();
-    overlay_set_dead_zone(g_cfg.pad_deadzone / 100.0f);     // what the menu's input test shows; the game has its own
+    overlay_set_dead_zone(settings.dead_zone / 100.0f);     // what the menu's input test shows; the game has its own
     overlay_init(g_window);
 
     pthread_attr_t attr;
@@ -248,8 +248,8 @@ int main(int, char **)
                 // Cmd+Enter / Cmd+F: fullscreen (Alt+Enter on Windows); Cmd+Q is the menu's Quit
                 if (e.key.down && !e.key.repeat && (e.key.mod & SDL_KMOD_GUI) &&
                     (e.key.scancode == SDL_SCANCODE_RETURN || e.key.scancode == SDL_SCANCODE_F)) {
-                    g_cfg.fullscreen = !g_cfg.fullscreen;
-                    pc_config_save();
+                    settings.fullscreen = !settings.fullscreen;
+                    settings_save();
                     break;
                 }
                 key_event(in, e.key);
@@ -294,7 +294,7 @@ int main(int, char **)
         // what the game asks of the window: its pointer, fullscreen (Options > Graphics, hp2.ini)
         const bool want_cursor = __atomic_load_n(&in.cursor_wanted, __ATOMIC_RELAXED) != 0;
         if (!g_menu_cursor && want_cursor != g_cursor_shown) (g_cursor_shown = want_cursor) ? SDL_ShowCursor() : SDL_HideCursor();
-        const bool want_fs = g_cfg.fullscreen != 0;
+        const bool want_fs = settings.fullscreen != 0;
         if (want_fs != fullscreen) SDL_SetWindowFullscreen(g_window, fullscreen = want_fs);
     }
 }

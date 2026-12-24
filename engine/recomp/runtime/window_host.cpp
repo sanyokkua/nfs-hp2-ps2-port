@@ -2,8 +2,10 @@
 // replaced by the host's input block (host_input.h), which the page writes (web) or nobody does (a headless run, driven by
 // HP2_KEYSCRIPT / HP2_AUTOPRESS as on Windows). The picture is the page's canvas: its size and fullscreen are the page's.
 #include "hw.h"
-#include "pcconfig.h"
-#include "pcmenu.h"
+#include "settings.h"
+#include "button_icons.h"
+#include "game.h"
+#include "menus.h"
 #include "pad.h"
 #include "native.h"
 #include <array>
@@ -41,16 +43,16 @@ std::atomic<bool> g_pc_ui_dirty;
 // The page owns fullscreen and the canvas: the settings are kept for the menu to show, the page asked through the block's size
 void window_set_fullscreen(bool fs)
 {
-    g_cfg.fullscreen = fs;
-    pc_config_save();
+    settings.fullscreen = fs;
+    settings_save();
     g_pc_ui_dirty = true;
 }
 
 void window_set_size(int w, int h)
 {
-    g_cfg.win_w = w;
-    g_cfg.win_h = h;
-    pc_config_save();
+    settings.window_w = w;
+    settings.window_h = h;
+    settings_save();
 }
 
 void *window_handle() { return g_hwnd; }
@@ -72,8 +74,8 @@ void window_monitor_size(int index, int &w, int &h)
 }
 void window_set_monitor(int index)
 {
-    g_cfg.monitor = index;
-    pc_config_save();
+    settings.monitor = index;
+    settings_save();
     g_pc_ui_dirty = true;
 }
 
@@ -83,12 +85,12 @@ void window_relaunch(const std::string &profile)
     fprintf(stderr, "window: relaunch with profile %s asked (not supported here)\n", profile.c_str());
 }
 
-void pc_save_on_exit();
+void save_when_leaving();
 
 void window_quit()
 {
     window_rumble(0, 0);            // a pad's motors outlive the program
-    pc_save_on_exit();              // the profile's save, as the Windows window's WM_DESTROY does after WM_CLOSE
+    save_when_leaving();              // the profile's save, as the Windows window's WM_DESTROY does after WM_CLOSE
     fflush(nullptr);
     _exit(0);
 }
@@ -166,12 +168,12 @@ void window_text_begin(bool keep)
     g_text_on = true;
 }
 
-static bool g_cap_release;              // after an answer: the game sees nothing until it is let go, or the key just bound also moves the menu
+static bool g_wait_release;              // after an answer: the game sees nothing until it is let go, or the key just bound also moves the menu
 
 void window_text_end()
 {
     g_text_on = false;
-    g_cap_release = true;
+    g_wait_release = true;
 }
 
 static std::atomic<int> g_wheel;            // notches not yet taken, up positive
@@ -279,7 +281,7 @@ bool window_mouse(float &x, float &y, bool &left)
     if (in.mouse_x < 0 || in.mouse_y < 0) return false;
     const float px = in.mouse_x * cw, py = in.mouse_y * ch;
     // the box the picture is shown in (the page draws it as native_vk.cpp's blit_to_window did)
-    float f = pc_racing() ? native_narrow() : 1.0f;
+    float f = game::racing() ? native_narrow() : 1.0f;
     float aspect = (4.0f / 3.0f) / f;
     float bw = cw, bh = ch;
     if (bw > bh * aspect) bw = bh * aspect;
@@ -294,7 +296,7 @@ bool window_mouse(float &x, float &y, bool &left)
 // ---- keyboard as a DualShock 2 ---------------------------------------------------
 // Active-low button word as scePadRead reports it, sticks (RX RY LX LY) and the
 // twelve pressure bytes (right left up down triangle circle cross square L1 R1 L2 R2).
-// The bindings are g_cfg's (hp2.ini, the game's Options > PC Settings).
+// The bindings are settings's (hp2.ini, the game's Options > PC Settings).
 // HP2_KEYSCRIPT=<file>: lines "<frame or +N> <virtual key, hex> [held frames]", frames being the
 // game's pad reads: the keyboard for repeatable runs, whatever window has the focus.
 static std::atomic<bool> g_key_script_on;
@@ -325,7 +327,7 @@ static void key_script_step()
     // and is driven twice as long), and two runs that are meant to differ in the frame rate alone differ in the driving too.
     static const bool by_time = getenv("HP2_KEYTIME") != nullptr;
     static long t = -1;
-    t += by_time && pc_racing() && pc_world_rate() == 30 ? 2 : 1;
+    t += by_time && game::racing() && settings.race_steps() == 30 ? 2 : 1;
     memset(g_script_key, 0, sizeof g_script_key);
     for (auto &s : steps)
         if (t >= s.t && t < s.t + s.hold) g_script_key[s.vk & 255] = true;
@@ -344,14 +346,14 @@ bool window_key_down(int vk)
 }
 
 // each PcButton: its bit in the button word, and its pressure byte (-1: none)
-static const struct { int bit, pressure; } kPadBit[PCB_COUNT] = {
+static const struct { int bit, pressure; } kPadBit[BUTTON_COUNT] = {
     {4, 2}, {6, 3}, {7, 1}, {5, 0},         // up down left right
     {14, 6}, {15, 7}, {13, 5}, {12, 4},     // cross square circle triangle
     {10, 8}, {11, 9}, {8, 10}, {9, 11},     // L1 R1 L2 R2
     {2, -1}, {3, -1}, {0, -1}};             // R3 start select
 
 // which gamepad a player has
-static int pad_slot(int port) { return g_cfg.player2 ? 1 - port : port; }
+static int pad_slot(int port) { return settings.second_player ? 1 - port : port; }
 
 // Delete on the keyboard, Square (X on an Xbox pad) on the first gamepad: true once for each press, while the game's window has the input.
 // Asked once a frame by the screen that deletes with it (the profiles).
@@ -382,90 +384,19 @@ static int g_keys_shared;
 
 static int keys_shared(bool driving)
 {
-    if (g_cfg.player2 || pad_count() >= 2) return KEYS_ALONE;
-    if (driving && pc_two_player_race()) return KEYS_SHARED_DRIVING;
-    if (!driving && pc_two_player_screen()) return KEYS_SHARED_MENU;
+    if (settings.second_player || pad_count() >= 2) return KEYS_ALONE;
+    if (driving && game::two_drivers()) return KEYS_SHARED_DRIVING;
+    if (!driving && game::two_choose()) return KEYS_SHARED_MENU;
     return KEYS_ALONE;
 }
 
-static bool is_key2(int vk)
+static bool of_player_2(int vk)
 {
-    for (auto &k : g_cfg.key2)
-        if (vk && (k[0] == vk || k[1] == vk)) return true;
-    return false;
+    const auto &theirs = settings.keys[1].of;
+    return vk && std::find(std::begin(theirs), std::end(theirs), vk) != std::end(theirs);
 }
 
-// ---- binding a key or a pad button from the menu ------------------------------------
-// window_capture_begin(): the game sees no input; once everything is released the next key
-// or pad button pressed is the answer (Esc cancels). Polled from the game's frame.
-static std::atomic<int> g_cap;          // 0 off, 1 waiting for release, 2 waiting for a press, 3 done, 4 cancelled
-static int g_cap_pad, g_cap_code, g_cap_what;
-
-void window_capture_begin(int what)
-{
-    g_cap_what = what;
-    g_cap = 1;
-}
-// 0: still waiting; 1: a key (code = virtual key); 2: a pad button (code = mask); 3: cancelled
-int window_capture_poll(int &code)
-{
-    int st = g_cap;
-    if (st == 3) {
-        g_cap = 0;
-        code = g_cap_code;
-        return g_cap_pad ? 2 : 1;
-    }
-    if (st == 4) {
-        g_cap = 0;
-        return 3;
-    }
-    return 0;
-}
-
-static void capture_step()
-{
-    PadState ps = pad_read(0), ps2 = pad_read(1);
-    int pressed_key = 0;
-    for (int vk = 8; vk < 256; vk++) {
-        // the sided Shift, Ctrl and Alt are bindable, the generic ones are the same key twice
-        if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_SHIFT || vk == VK_CONTROL ||
-            vk == VK_MENU)
-            continue;
-        if (key(vk)) {
-            pressed_key = vk;
-            break;
-        }
-    }
-    int pressed_pad = (ps.ok ? ps.mask : 0) | (ps2.ok ? ps2.mask : 0);
-    // HP2_CAPTEST=<virtual key>: the test press, a few frames after the capture began
-    static const char *test = getenv("HP2_CAPTEST");
-    static int waited;
-    if (test && g_cap == 2 && ++waited > 30) pressed_key = atoi(test);
-    if (g_cap == 1) {
-        if (!pressed_key && !pressed_pad) g_cap = 2;
-        return;
-    }
-    if (pressed_key == VK_ESCAPE) {
-        g_cap = 4;
-        g_cap_release = true;
-        return;
-    }
-    if (g_cap_what == 2) pressed_key = 0;
-    if (g_cap_what == 1) pressed_pad = 0;
-    if (pressed_key) {
-        g_cap_pad = 0;
-        g_cap_code = pressed_key;
-        g_cap = 3;
-        g_cap_release = true;
-    } else if (pressed_pad) {
-        g_cap_pad = 1;
-        g_cap_code = pressed_pad & -pressed_pad;      // the lowest button of those down
-        g_cap = 3;
-        g_cap_release = true;
-    }
-}
-
-// The pointer: where a screen takes the mouse (pc_cursor_wanted), and only while the mouse is in use. Once for every frame drawn
+// The pointer: where a screen takes the mouse (game::wants_pointer), and only while the mouse is in use. Once for every frame drawn
 // (native_end_frame) as well as for every read of the pad: the game does not read the pad all the time (through the logos and the opening
 // film it does not), and a pointer left showing by the screen before would stay through them.
 // The difference is taken as a signed number: the window's thread may stamp the mouse a millisecond after this one read the clock, and
@@ -474,15 +405,15 @@ void window_cursor_frame()
 {
     if (!g_hwnd) return;
     const unsigned long long mouse_at = g_mouse_at;
-    const bool wanted = pc_cursor_wanted();
+    const bool wanted = game::wants_pointer();
     const bool cursor = wanted && mouse_at && (long long)(GetTickCount64() - mouse_at) < 3000;
-    __atomic_store_n(&g_host_input.scene, pc_car_input() ? 2 : wanted ? 1 : 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_host_input.scene, game::drives(0) ? 2 : wanted ? 1 : 0, __ATOMIC_RELAXED);
     __atomic_store_n(&g_host_input.typing, g_text_on ? 1 : 0, __ATOMIC_RELAXED);
     static const bool log = getenv("HP2_NATIVELOG") != nullptr;
     if (log) {                              // the wish itself, whether or not a mouse is there
         static int was = -1, flips;
-        const int now = pc_cursor_wanted() ? 1 : 0;
-        if (now != was && ++flips < 200) fprintf(stderr, "pointer: the screen %s one, replay %d, car input %d\n", now ? "takes" : "takes no", (int)pc_replay_playing(), (int)pc_car_input());
+        const int now = game::wants_pointer() ? 1 : 0;
+        if (now != was && ++flips < 200) fprintf(stderr, "pointer: the screen %s one, replay %d, car input %d\n", now ? "takes" : "takes no", (int)game::replay_on(), (int)game::drives(0));
         was = now;
     }
     if (g_cursor_on != cursor) {
@@ -504,9 +435,9 @@ template <class Press> static void zone_keys(bool down, int which, int &held, Pr
         held = 0;
         return;
     }
-    if (pc_cop_mode() && held >= 6) return;
-    press(PCB_TRIANGLE, 0xFF);
-    if (++held > 2) press(which ? PCB_R2 : PCB_L2, 0xFF);
+    if (game::player_is_cop() && held >= 6) return;
+    press(BUTTON_TRIANGLE, 0xFF);
+    if (++held > 2) press(which ? BUTTON_R2 : BUTTON_L2, 0xFF);
 }
 
 int native_turntest_pad();     // native.cpp
@@ -527,7 +458,7 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
     memset(pressure, 0, 12);
     // A pad shakes for the player who holds it: with one player, while the gamepad is the device used last (driving on the keyboard
     // leaves a pad on the desk still); with two, each has their own.
-    pad_rumble_gate(pad_slot(0), pc_two_player_race() || g_input_kind == 1);
+    pad_rumble_gate(pad_slot(0), game::two_drivers() || g_input_kind == 1);
     pad_rumble_gate(pad_slot(1), true);
     // HP2_AUTOPRESS=<start s>,<interval s>: tap cross (and start) on a timer, for
     // walking through the menus with defaults without anyone at the keyboard
@@ -554,18 +485,9 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
         }
         return 0xFFFF;
     }
-    if (g_cap && getenv("HP2_CAPTEST")) {
-        capture_step();
-        return 0xFFFF;
-    }
     key_script_step();
     if (!g_hwnd || (!g_key_script_on && !foreground())) return 0xFFFF;
-    static bool esc_held;                  // from cancelling a capture: not a press yet
-    if (g_cap) {
-        esc_held = true;
-        capture_step();
-        return 0xFFFF;
-    }
+    static bool esc_held;                  // from ending the typing: not a press yet
     if (g_text_on) {
         esc_held = true;
         // a gamepad's button says the player has moved to it: whoever types offers it its own way (the letter grid)
@@ -590,12 +512,12 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
         }
         return 0xFFFF;
     }
-    if (g_cap_release) {
+    if (g_wait_release) {
         bool held = false;
         for (int vk = 8; vk < 0xFE && !held; vk++) held = key(vk);     // not the test script's two "as if a gamepad" marks
         PadState a = pad_read(0), b = pad_read(1);
         if (held || (a.ok && a.mask) || (b.ok && b.mask)) return 0xFFFF;
-        g_cap_release = false;
+        g_wait_release = false;
     }
     u16 buttons = 0xFFFF;
     auto press = [&](int b, int amount) {
@@ -609,9 +531,8 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
     if (frame_key) {
         const bool f9 = key(VK_F9);
         if (f9 && !f9_held) {
-            g_cfg.frame_rate = g_cfg.frame_rate == 60 ? 30 : 60;
-            g_cfg.pictures = 0;
-            fprintf(stderr, "speedlog: F9, frame rate %d\n", g_cfg.frame_rate);
+            settings.frame_rate = settings.frame_rate == 60 ? 30 : 60;
+            fprintf(stderr, "speedlog: F9, frame rate %d\n", settings.frame_rate);
         }
         f9_held = f9;
     }
@@ -620,8 +541,8 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
     if (frame_key) {
         const bool f10 = key(VK_F10);
         if (f10 && !f10_held) {
-            g_cfg.draw_distance = g_cfg.draw_distance >= 600 ? 100 : g_cfg.draw_distance >= 400 ? 600 : g_cfg.draw_distance * 2;
-            fprintf(stderr, "speedlog: F10, draw distance %d\n", g_cfg.draw_distance);
+            settings.draw_distance = settings.draw_distance >= 600 ? 100 : settings.draw_distance >= 400 ? 600 : settings.draw_distance * 2;
+            fprintf(stderr, "speedlog: F10, draw distance %d\n", settings.draw_distance);
         }
         f10_held = f10;
     }
@@ -634,7 +555,7 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
         f11_held = f11;
     }
     bool alt = key(VK_MENU);                // Alt+Enter is the window's
-    bool driving = pc_car_input_port(0);
+    bool driving = game::drives(0);
     window_cursor_frame();
     auto key_on = [&](int vk) {
         if (!key(vk) || (alt && vk == VK_RETURN)) return false;
@@ -642,44 +563,44 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
         return true;
     };
     g_keys_shared = keys_shared(driving);
-    pc_keyboard_layout(0, driving && g_input_kind != 1);
+    keyboard_layout(0, driving && g_input_kind != 1);
     const bool shared_driving = g_keys_shared == KEYS_SHARED_DRIVING, shared_menu = g_keys_shared == KEYS_SHARED_MENU;
-    auto drive_on = [&](int vk) { return !(shared_driving && is_key2(vk)) && key_on(vk); };
-    auto menu_key = [&](int b) { return shared_menu ? pc_menu_key_split(0, b) : pc_menu_key(b); };
+    auto drive_on = [&](int vk) { return !(shared_driving && of_player_2(vk)) && key_on(vk); };
+    auto key_of = [&](int b) { return shared_menu ? menu_key_shared(0, b) : menu_key(b); };
     bool enter = !shared_menu && key_on(VK_RETURN);
     if (driving) {
-        // a key is an action, pressed as the button that has it in the keyboard's own layout (pc_keyboard_layout)
-        for (int b = 0; b < PCB_COUNT; b++)
-            if (drive_on(g_cfg.key[b][0]) || drive_on(g_cfg.key[b][1])) press(b, 0xFF);
+        // a key is an action, pressed as the button that has it in the keyboard's own layout (keyboard_layout)
+        for (int b = 0; b < BUTTON_COUNT; b++)
+            if (drive_on(settings.keys[0].of[b])) press(b, 0xFF);
         static int zone_held[2];
-        for (int z = 0; z < 2; z++) zone_keys(drive_on(g_cfg.key_zone[z][0]) || drive_on(g_cfg.key_zone[z][1]), z, zone_held[z], press);
+        for (int z = 0; z < 2; z++) zone_keys(drive_on(settings.keys[0].of[ZONE_FREEZE + z]), z, zone_held[z], press);
         if (const int hands = native_turntest_pad()) {      // TEMP HP2_TURNTEST: the port's own hands
-            if (hands & 1) press(PCB_CROSS, 0xFF);
-            if (hands & 2) press(PCB_LEFT, 0xFF);
+            if (hands & 1) press(BUTTON_CROSS, 0xFF);
+            if (hands & 2) press(BUTTON_LEFT, 0xFF);
         }
         // Steering is the two keys' buttons alone (the D-pad's Left and Right, JOY_EVENT_STEER): the game's own digital steering, which
         // turns the wheel at its own rate. The stick is left in the middle: pushed to its end with the key, as it used to be, it was the
         // analog steering at full lock at once.
         // Enter is no key of the car's: in the race it does nothing (it was Cross, the throttle or the brake by the gamepad's layout).
         // Where the game waits to go on, before the start and after the finish, it is the button waited for.
-        if (enter && pc_skip_wanted()) press(PCB_CROSS, 0xFF);
+        if (enter && game::waits_for_cross()) press(BUTTON_CROSS, 0xFF);
     } else {
-        for (int b = 0; b < PCB_COUNT; b++)
-            if (b != PCB_TRIANGLE && b != PCB_START && key_on(menu_key(b))) press(b, 0xFF);
-        if (key_on(menu_key(PCB_LEFT))) sticks[2] = 0x00;
-        if (key_on(menu_key(PCB_RIGHT))) sticks[2] = 0xFF;
-        if (key_on(menu_key(PCB_UP))) sticks[3] = 0x00;
-        if (key_on(menu_key(PCB_DOWN))) sticks[3] = 0xFF;
+        for (int b = 0; b < BUTTON_COUNT; b++)
+            if (b != BUTTON_TRIANGLE && b != BUTTON_START && key_on(key_of(b))) press(b, 0xFF);
+        if (key_on(key_of(BUTTON_LEFT))) sticks[2] = 0x00;
+        if (key_on(key_of(BUTTON_RIGHT))) sticks[2] = 0xFF;
+        if (key_on(key_of(BUTTON_UP))) sticks[3] = 0x00;
+        if (key_on(key_of(BUTTON_DOWN))) sticks[3] = 0xFF;
     }
-    if (!driving || pc_replay_playing()) {      // a replay has the car's controls and a bar of buttons for the pointer
-        int mouse = pc_mouse_buttons();
-        for (int b = 0; b < PCB_COUNT; b++)
+    if (!driving || game::replay_on()) {      // a replay has the car's controls and a bar of buttons for the pointer
+        int mouse = pointer_buttons();
+        for (int b = 0; b < BUTTON_COUNT; b++)
             if (mouse >> b & 1) {
                 press(b, 0xFF);
-                if (b == PCB_LEFT) sticks[2] = 0x00;
-                if (b == PCB_RIGHT) sticks[2] = 0xFF;
-                if (b == PCB_UP) sticks[3] = 0x00;
-                if (b == PCB_DOWN) sticks[3] = 0xFF;
+                if (b == BUTTON_LEFT) sticks[2] = 0x00;
+                if (b == BUTTON_RIGHT) sticks[2] = 0xFF;
+                if (b == BUTTON_UP) sticks[3] = 0x00;
+                if (b == BUTTON_DOWN) sticks[3] = 0xFF;
             }
     }
     // Esc: back in the menus. In a race it opens the pause menu; there Start closes it, and Back
@@ -687,18 +608,18 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
     if (!key(VK_ESCAPE)) esc_held = false;
     if (!esc_held && key_on(VK_ESCAPE)) {
         // (the pause menu can be up with the mode of driving, opened while the zone camera was on: Start closes it there too)
-        if (pc_racing() && (!pc_race_menu() || pc_pause_menu())) press(PCB_START, 0xFF);
-        if (!driving) press(PCB_TRIANGLE, 0xFF);
+        if (game::racing() && (!game::menu_over_race() || game::pause_menu())) press(BUTTON_START, 0xFF);
+        if (!driving) press(BUTTON_TRIANGLE, 0xFF);
     }
-    g_pad_steering_now = driving ? g_cfg.pad_steering : 100;
+    g_pad_steering_now = driving ? settings.steering : 100;
     // HP2_VPADS: 0xC0, 0xC1 in the key script are A and RT on the second test pad, 0xC2, 0xC3 on the first
     if (g_key_script_on) {
         pad_virtual(1, g_script_key[0xC0], g_script_key[0xC1]);
         pad_virtual(0, g_script_key[0xC2], g_script_key[0xC3]);
     }
     PadState ps = pad_read(pad_slot(0));
-    g_pad_playstation = g_cfg.pad_icons ? g_cfg.pad_icons == 2 : pad_is_playstation(pad_slot(0));
-    g_layout_playstation = g_cfg.pad_icons ? g_cfg.pad_icons == 2 : !ps.ok || pad_is_playstation(pad_slot(0));
+    playstation_pad = settings.icons ? settings.icons == 2 : pad_is_playstation(pad_slot(0));
+    playstation_layouts = settings.icons ? settings.icons == 2 : !ps.ok || pad_is_playstation(pad_slot(0));
     if (ps.ok) {
         // a pad that is there when the game starts is the device, until a key says otherwise
         static bool first = true;
@@ -710,8 +631,8 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
         static bool stick_held;
         if (ps.mask & ~pad_held) g_input_kind = 1, g_mouse_at = 0;
         pad_held = ps.mask;
-        for (int b = 0; b < PCB_COUNT; b++) {
-            int m = (driving ? g_cfg.pad[b] : pc_menu_pad(b)) & ps.mask;
+        for (int b = 0; b < BUTTON_COUNT; b++) {
+            int m = (driving ? race_pad_bit(b) : menu_pad_bit(b)) & ps.mask;
             if (!m) continue;
             // a trigger alone gives its pressure (gas, brake); the other buttons are all or nothing
             int amount = 0xFF;
@@ -733,7 +654,7 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
     if (g_key_script_on && g_script_key[0xFF]) g_input_kind = 1;    // the script's "as if a gamepad were in use"
     if (g_key_script_on && g_script_key[0xFE]) {                     // and "as if that gamepad were a PlayStation's"
         g_input_kind = 1;
-        g_pad_playstation = 1;
+        playstation_pad = 1;
     }
     return buttons;
 }
@@ -743,33 +664,33 @@ u16 window_pad2(u8 sticks[4], u8 pressure[12])
 {
     sticks[0] = sticks[1] = sticks[2] = sticks[3] = 0x80;
     memset(pressure, 0, 12);
-    if (!g_hwnd || g_cap || (!g_key_script_on && !foreground())) return 0xFFFF;
+    if (!g_hwnd || (!g_key_script_on && !foreground())) return 0xFFFF;
     u16 buttons = 0xFFFF;
     auto press = [&](int b, int amount) {
         buttons &= ~(1u << kPadBit[b].bit);
         int p = kPadBit[b].pressure;
         if (p >= 0 && amount > pressure[p]) pressure[p] = (u8)amount;
     };
-    const bool driving = pc_car_input_port(1);
-    pc_keyboard_layout(1, driving && g_keys_shared == KEYS_SHARED_DRIVING);
+    const bool driving = game::drives(1);
+    keyboard_layout(1, driving && g_keys_shared == KEYS_SHARED_DRIVING);
     if (g_keys_shared == KEYS_SHARED_DRIVING) {
-        for (int b = 0; b < PCB_COUNT; b++)
-            if (key(g_cfg.key2[b][0]) || key(g_cfg.key2[b][1])) press(b, 0xFF);
+        for (int b = 0; b < BUTTON_COUNT; b++)
+            if (key(settings.keys[1].of[b])) press(b, 0xFF);
         static int zone_held[2];
-        for (int z = 0; z < 2; z++) zone_keys(key(g_cfg.key2_zone[z][0]) || key(g_cfg.key2_zone[z][1]), z, zone_held[z], press);
-        if (key(VK_RETURN) && !key(VK_MENU) && pc_skip_wanted()) press(PCB_CROSS, 0xFF);    // as player 1 has it
+        for (int z = 0; z < 2; z++) zone_keys(key(settings.keys[1].of[ZONE_FREEZE + z]), z, zone_held[z], press);
+        if (key(VK_RETURN) && !key(VK_MENU) && game::waits_for_cross()) press(BUTTON_CROSS, 0xFF);    // as player 1 has it
     } else if (g_keys_shared == KEYS_SHARED_MENU) {
-        for (int b = 0; b < PCB_COUNT; b++)
-            if (key(pc_menu_key_split(1, b))) press(b, 0xFF);
-        if (key(pc_menu_key_split(1, PCB_LEFT))) sticks[2] = 0x00;
-        if (key(pc_menu_key_split(1, PCB_RIGHT))) sticks[2] = 0xFF;
-        if (key(pc_menu_key_split(1, PCB_UP))) sticks[3] = 0x00;
-        if (key(pc_menu_key_split(1, PCB_DOWN))) sticks[3] = 0xFF;
+        for (int b = 0; b < BUTTON_COUNT; b++)
+            if (key(menu_key_shared(1, b))) press(b, 0xFF);
+        if (key(menu_key_shared(1, BUTTON_LEFT))) sticks[2] = 0x00;
+        if (key(menu_key_shared(1, BUTTON_RIGHT))) sticks[2] = 0xFF;
+        if (key(menu_key_shared(1, BUTTON_UP))) sticks[3] = 0x00;
+        if (key(menu_key_shared(1, BUTTON_DOWN))) sticks[3] = 0xFF;
     }
     PadState ps = pad_read(pad_slot(1));
     if (ps.ok) {
-        for (int b = 0; b < PCB_COUNT; b++) {
-            int m = (driving ? g_cfg.pad[b] : pc_menu_pad(b)) & ps.mask;
+        for (int b = 0; b < BUTTON_COUNT; b++) {
+            int m = (driving ? race_pad_bit(b) : menu_pad_bit(b)) & ps.mask;
             if (!m) continue;
             int amount = 0xFF;
             if (m == 0x20000) amount = ps.rt;

@@ -1,13 +1,11 @@
 // NFS Hot Pursuit 2. GPL-3.0-or-later.
 //
-// options.cpp: this game's rows in the settings menu (overlay/overlay_options.h). With the PS2's own menus (pc_ps2_menus, pcmenu.cpp)
-// the port's settings have no page in the game any more: they are all here. Every row is the game's own (key NULL): get and set read
-// and write g_cfg, and set saves hp2.ini (pc_config_save); settings.ini holds nothing of this game's. The value sets, their labels and
-// their order are the ones nfshp2-port-win's pages had (recomp/runtime/pcsettings.cpp), so a value means here what it meant there.
+// options.cpp: this game's rows in the settings menu (overlay/overlay_options.h). Every row is the game's
+// own (key NULL): get and set read and write settings, and set saves hp2.ini (settings_save); settings.ini holds nothing of this game's.
 //
 // Threads: get and set run on the render thread (the menu's). They only store ints, which the renderer reads where it makes the
 // frame (settings_key) and the game where it needs them. What calls into the game or writes its memory (the language, the cheats)
-// is handed to the game's thread (pc_game_job), which runs it at the frontend's next frame.
+// is handed to the game's thread (game::later), which runs it at the frontend's next frame.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -17,9 +15,10 @@
 #include <vector>
 
 #include "hw.h"
-#include "pcconfig.h"
-#include "pclang.h"
-#include "pcmenu.h"
+#include "settings.h"
+#include "texts.h"
+#include "game.h"
+#include "menus.h"
 #include "overlay_options.h"
 #include "overlay.h"
 #include "host_mac.h"
@@ -64,9 +63,9 @@ int step_index(int v, int lo, int hi, int step) { return (std::min(std::max(v, l
 
 const char *const k_onoff[] = {"Off", "On"};
 
-void save() { pc_config_save(); }
+void save() { settings_save(); }
 
-int gpu_limit(int what)     // the most the graphics card has: 0 multisampling, 1 anisotropy (pcsettings.cpp's)
+int gpu_limit(int what)     // the most the graphics card has: 0 multisampling, 1 anisotropy
 {
     int aa = 8, aniso = 16;
     native_vk_limits(aa, aniso);
@@ -75,12 +74,12 @@ int gpu_limit(int what)     // the most the graphics card has: 0 multisampling, 
 
 // ---- Graphics: the display -----------------------------------------------------------------------
 const char *const k_window[] = {"Windowed", "Fullscreen"};
-int get_window() { return g_cfg.fullscreen ? 1 : 0; }
-void set_window(int c) { window_set_fullscreen(c != 0); }     // the host follows g_cfg.fullscreen
+int get_window() { return settings.fullscreen ? 1 : 0; }
+void set_window(int c) { window_set_fullscreen(c != 0); }     // the host follows settings.fullscreen
 
-// Aspect Ratio (g_cfg.aspect, pc_aspect): the race's picture. A shape other than the screen's gets black bars; the menus stay 4:3.
+// Aspect Ratio (settings.aspect, race_aspect): the race's picture. A shape other than the screen's gets black bars; the menus stay 4:3.
 const char *const k_aspect[] = {"4:3 (PS2)", "Screen", "16:10", "16:9", "21:9"};
-int get_aspect() { return std::min(std::max(g_cfg.aspect, 0), 4); }
+int get_aspect() { return std::min(std::max(settings.aspect, 0), 4); }
 
 // Resolution (fs_w, fs_h): in fullscreen, the size the picture is drawn at before it is scaled to the screen. The renderer takes the
 // smaller of it and the screen (native_vk.cpp, lines_now), so only sizes that fit the screen are offered, and only those of the
@@ -142,22 +141,22 @@ int get_res()
 {
     res_refresh();
     for (size_t i = 0; i + 1 < g_res.sizes.size(); i++)
-        if (g_res.sizes[i].w == g_cfg.fs_w && g_res.sizes[i].h == g_cfg.fs_h) return (int)i;
+        if (g_res.sizes[i].w == settings.full_w && g_res.sizes[i].h == settings.full_h) return (int)i;
     return (int)g_res.sizes.size() - 1;     // the screen's own, or a size of another shape from before
 }
 void set_res(int c)
 {
     if (c < 0 || c >= (int)g_res.sizes.size()) return;
-    g_cfg.fs_w = g_res.sizes[(size_t)c].w;
-    g_cfg.fs_h = g_res.sizes[(size_t)c].h;
+    settings.full_w = g_res.sizes[(size_t)c].w;
+    settings.full_h = g_res.sizes[(size_t)c].h;
     save();
 }
 
 void set_aspect(int c)
 {
-    g_cfg.aspect = c;
+    settings.aspect = c;
     // a size of the old shape would draw the new one squeezed into it: back to the screen's own, the new list's default
-    g_cfg.fs_w = g_cfg.fs_h = 0;
+    settings.full_w = settings.full_h = 0;
     save();
     res_refresh();
 }
@@ -172,22 +171,22 @@ void scale_where_refresh()
     host_view_pixels(w, h);
     if (w <= 0 || h <= 0 || g_scale_row < 0) return;
     const int screen_h = h;
-    if (g_cfg.fullscreen && g_cfg.fs_w > 0 && g_cfg.fs_h > 0) w = std::min(w, g_cfg.fs_w), h = std::min(h, g_cfg.fs_h);
-    const int lines = std::clamp((std::min(h, w * 3 / 4) * std::clamp(g_cfg.render_scale, 20, 200) + 50) / 100, 224, 4320);
+    if (settings.fullscreen && settings.full_w > 0 && settings.full_h > 0) w = std::min(w, settings.full_w), h = std::min(h, settings.full_h);
+    const int lines = std::clamp((std::min(h, w * 3 / 4) * std::clamp(settings.render_scale, 20, 200) + 50) / 100, 224, 4320);
     g_scale_see = "Everything the game draws, at once. Drawn now " + std::to_string(lines) + " pixels high, shown " +
-                    std::to_string(screen_h) + (g_cfg.fullscreen ? " high on the screen" : " high in the window") + (lines > screen_h ? ": drawn larger, then scaled down." : ".");
+                    std::to_string(screen_h) + (settings.fullscreen ? " high on the screen" : " high in the window") + (lines > screen_h ? ": drawn larger, then scaled down." : ".");
     g_table[(size_t)g_scale_row].see = g_scale_see.c_str();
 }
 int get_scale()
 {
     scale_where_refresh();
-    return step_index(g_cfg.render_scale, 20, 200, 20);
+    return step_index(settings.render_scale, 20, 200, 20);
 }
-void set_scale(int c) { g_cfg.render_scale = 20 + c * 20; save(); }
+void set_scale(int c) { settings.render_scale = 20 + c * 20; save(); }
 
 const char *const k_onoff_vsync[] = {"Off", "On"};
-int get_vsync() { return g_cfg.vsync ? 1 : 0; }
-void set_vsync(int c) { g_cfg.vsync = c; save(); }
+int get_vsync() { return settings.vsync ? 1 : 0; }
+void set_vsync(int c) { settings.vsync = c; save(); }
 
 // 1000 is Unlimited: as many pictures as the card makes. Above 60 the world still runs at 60, with pictures drawn in between.
 const int kRates[] = {30, 60, 120, 144, 180, 240, 300, 360, 500, 1000};
@@ -196,24 +195,23 @@ int get_rate()
 {
     int at = 0;
     for (int i = 0; i < 10; i++)
-        if (kRates[i] <= pc_picture_rate()) at = i;
+        if (kRates[i] <= settings.frame_rate) at = i;
     return at;
 }
 void set_rate(int c)
 {
-    g_cfg.frame_rate = kRates[c] >= 60 ? 60 : 30;
-    g_cfg.pictures = kRates[c] > 60 ? kRates[c] : 0;
+    settings.frame_rate = kRates[c];
     save();
 }
 
-int get_fps() { return g_cfg.show_fps ? 1 : 0; }
-void set_fps(int c) { g_cfg.show_fps = c; save(); }
+int get_fps() { return settings.show_fps ? 1 : 0; }
+void set_fps(int c) { settings.show_fps = c; save(); }
 const char *const k_corners[] = {"Top left", "Top right", "Bottom left", "Bottom right"};
-int get_fps_corner() { return g_cfg.fps_corner; }
-void set_fps_corner(int c) { g_cfg.fps_corner = c; save(); }
+int get_fps_corner() { return settings.fps_corner; }
+void set_fps_corner(int c) { settings.fps_corner = c; save(); }
 const char *const k_fps_sizes[] = {"Small", "Medium", "Large"};
-int get_fps_size() { return g_cfg.fps_size; }
-void set_fps_size(int c) { g_cfg.fps_size = c; save(); }
+int get_fps_size() { return settings.fps_size; }
+void set_fps_size(int c) { settings.fps_size = c; save(); }
 
 // ---- Graphics: the world and the effects -----------------------------------------------------------
 const int kDraw[] = {100, 200, 400, 600};
@@ -222,33 +220,33 @@ int get_draw()
 {
     int at = 0;
     for (int i = 0; i < 4; i++)
-        if (kDraw[i] <= g_cfg.draw_distance) at = i;
+        if (kDraw[i] <= settings.draw_distance) at = i;
     return at;
 }
-void set_draw(int c) { g_cfg.draw_distance = kDraw[c]; save(); }
+void set_draw(int c) { settings.draw_distance = kDraw[c]; save(); }
 
 const char *const k_lod[] = {"Original", "Maximum"};
-int get_lod() { return g_cfg.max_detail ? 1 : 0; }
-void set_lod(int c) { g_cfg.max_detail = c; save(); }
+int get_lod() { return settings.max_detail ? 1 : 0; }
+void set_lod(int c) { settings.max_detail = c; save(); }
 
 const char *const k_refl[] = {"PS2", "Advanced", "High"};
-int get_refl() { return g_cfg.reflections; }
-void set_refl(int c) { g_cfg.reflections = c; save(); }
+int get_refl() { return settings.reflections; }
+void set_refl(int c) { settings.reflections = c; save(); }
 
 const char *const k_shadows[] = {"PS2", "High", "Maximum", "Ultra"};
-int get_shadows() { return g_cfg.shadows; }
-void set_shadows(int c) { g_cfg.shadows = c; save(); }
+int get_shadows() { return settings.shadows; }
+void set_shadows(int c) { settings.shadows = c; save(); }
 
 const char *const k_particles[] = {"Original", "Advanced"};
-int get_particles() { return g_cfg.particles ? 1 : 0; }
-void set_particles(int c) { g_cfg.particles = c; save(); }
+int get_particles() { return settings.particles ? 1 : 0; }
+void set_particles(int c) { settings.particles = c; save(); }
 
 // Antialiasing's two rows (the way, its quality) as one: Off, MSAA 2x/4x, SMAA 2x/4x
 const char *const k_aa[] = {"Off", "MSAA 2x", "MSAA 4x", "SMAA 2x", "SMAA 4x"};
 int get_aa()
 {
-    if (g_cfg.aa_mode == 1) return g_cfg.aa_level == 2 ? 1 : 2;
-    if (g_cfg.aa_mode == 2) return g_cfg.aa_level == 2 ? 3 : 4;
+    if (settings.aa_mode == 1) return settings.aa_level == 2 ? 1 : 2;
+    if (settings.aa_mode == 2) return settings.aa_level == 2 ? 3 : 4;
     return 0;
 }
 void set_aa(int c)
@@ -258,28 +256,28 @@ void set_aa(int c)
         fprintf(stderr, "[overlay] this graphics card has no MSAA %dx\n", level);
         return;
     }
-    g_cfg.aa_mode = mode;
-    if (mode) g_cfg.aa_level = level;
+    settings.aa_mode = mode;
+    if (mode) settings.aa_level = level;
     save();
 }
 
 const char *const k_aniso[] = {"Off", "2x", "4x", "8x", "16x"};
 int get_aniso()
 {
-    const int v = std::min(g_cfg.aniso, gpu_limit(1));
+    const int v = std::min(settings.aniso, gpu_limit(1));
     return v >= 16 ? 4 : v >= 8 ? 3 : v >= 4 ? 2 : v >= 2 ? 1 : 0;
 }
 void set_aniso(int c)
 {
     const int want = c ? 1 << c : 0;
-    g_cfg.aniso = std::min(want, gpu_limit(1));
+    settings.aniso = std::min(want, gpu_limit(1));
     save();
 }
 
-int get_ao() { return g_cfg.ao ? 1 : 0; }
-void set_ao(int c) { g_cfg.ao = c; save(); }
-int get_deband() { return g_cfg.deband ? 1 : 0; }
-void set_deband(int c) { g_cfg.deband = c; save(); }
+int get_ao() { return settings.ambient_occlusion ? 1 : 0; }
+void set_ao(int c) { settings.ambient_occlusion = c; save(); }
+int get_deband() { return settings.dithering ? 1 : 0; }
+void set_deband(int c) { settings.dithering = c; save(); }
 
 std::string fmt_signed(int v) { return (v > 0 ? "+" : "") + std::to_string(v); }
 std::string fmt_pct(int v) { return std::to_string(v) + "%"; }
@@ -289,47 +287,48 @@ std::string fmt_gamma(int v)
     snprintf(s, sizeof s, "%d.%02d", v / 100, v % 100);
     return s;
 }
-int get_bright() { return step_index(g_cfg.brightness, -50, 50, 5); }
-void set_bright(int c) { g_cfg.brightness = -50 + 5 * c; save(); }
-int get_contrast() { return step_index(g_cfg.contrast, 50, 150, 5); }
-void set_contrast(int c) { g_cfg.contrast = 50 + 5 * c; save(); }
-int get_gamma() { return step_index(g_cfg.gamma, 50, 200, 5); }
-void set_gamma(int c) { g_cfg.gamma = 50 + 5 * c; save(); }
+int get_bright() { return step_index(settings.brightness, -50, 50, 5); }
+void set_bright(int c) { settings.brightness = -50 + 5 * c; save(); }
+int get_contrast() { return step_index(settings.contrast, 50, 150, 5); }
+void set_contrast(int c) { settings.contrast = 50 + 5 * c; save(); }
+int get_gamma() { return step_index(settings.gamma, 50, 200, 5); }
+void set_gamma(int c) { settings.gamma = 50 + 5 * c; save(); }
 void picture_defaults()
 {
-    g_cfg.brightness = 0;
-    g_cfg.contrast = g_cfg.gamma = 100;
+    settings.brightness = 0;
+    settings.contrast = settings.gamma = 100;
     save();
 }
 
 // ---- Sound -------------------------------------------------------------------------------------
-int get_volume() { return step_index(g_cfg.volume, 0, 100, 10); }
-void set_volume(int c) { g_cfg.volume = c * 10; save(); }
+int get_volume() { return step_index(settings.volume, 0, 100, 10); }
+void set_volume(int c) { settings.volume = c * 10; save(); }
 
 // ---- Controls ----------------------------------------------------------------------------------
-int get_dead() { return step_index(g_cfg.pad_deadzone, 0, 50, 2); }
+int get_dead() { return step_index(settings.dead_zone, 0, 50, 2); }
 void set_dead(int c)
 {
-    g_cfg.pad_deadzone = c * 2;
-    overlay_set_dead_zone(g_cfg.pad_deadzone / 100.0f);     // the menu's input test shows it too
+    settings.dead_zone = c * 2;
+    overlay_set_dead_zone(settings.dead_zone / 100.0f);     // the menu's input test shows it too
     save();
 }
-int get_steer() { return step_index(g_cfg.pad_steering, 50, 200, 10); }
-void set_steer(int c) { g_cfg.pad_steering = 50 + c * 10; save(); }
+int get_steer() { return step_index(settings.steering, 50, 200, 10); }
+void set_steer(int c) { settings.steering = 50 + c * 10; save(); }
 const char *const k_icons[] = {"Auto", "Xbox", "PlayStation"};
-int get_icons() { return g_cfg.pad_icons; }
-void set_icons(int c) { g_cfg.pad_icons = c; save(); }
+int get_icons() { return settings.icons; }
+void set_icons(int c) { settings.icons = c; save(); }
 const char *const k_p2[] = {"Second gamepad", "First gamepad"};
-int get_p2() { return g_cfg.player2 ? 1 : 0; }
-void set_p2(int c) { g_cfg.player2 = c; save(); }
+int get_p2() { return settings.second_player ? 1 : 0; }
+void set_p2(int c) { settings.second_player = c; save(); }
 void pad_defaults()
 {
-    g_cfg.default_pad();
+    const Settings fresh;
+    settings.dead_zone = fresh.dead_zone, settings.steering = fresh.steering;
     set_dead(get_dead());
 }
-void key_defaults() { g_cfg.default_keys(); save(); }
+void key_defaults() { settings.keys[0] = DEFAULT_KEYS[0]; save(); }
 
-// The two zone cameras' keys (no button of the pad's own, so not in the controls table; key_sync.cpp has the rest): a fixed list of the keys the Mac's keyboard gives (host_sdl.cpp's vk_of), by pc_key_name's names.
+// The two zone cameras' keys (no button of the pad's own, so not in the controls table; key_sync.cpp has the rest): a fixed list of the keys the Mac's keyboard gives (host_sdl.cpp's vk_of), by key_label's names.
 // Esc pauses, F1 is this menu, Cmd is the Mac's: not among them.
 std::vector<int> g_key_vk;
 const char *const *key_labels()
@@ -339,7 +338,7 @@ const char *const *key_labels()
     l.add("None");
     auto add = [&l](int vk) {
         g_key_vk.push_back(vk);
-        l.add(pc_key_name(vk));
+        l.add(key_label(vk));
     };
     for (int c = 'A'; c <= 'Z'; c++) add(c);
     for (int c = '0'; c <= '9'; c++) add(c);
@@ -358,17 +357,16 @@ int key_choice(int vk)
         if (g_key_vk[i] == vk) return (int)i;
     return 0;                           // a key the list has not (only hp2.ini can hold one) shows as None
 }
-bool key_taken(int vk, int row)     // by another action, of either player
+bool key_taken(int vk, int action)      // by another action, of either player
 {
     for (int who = 0; who < 2; who++)
-        for (int r = 0; r < kKeyRows; r++)
-            for (int k = 0; k < 2; k++)
-                if ((who || r != row) && key_row(g_cfg, who != 0, r)[k] == vk) return true;
+        for (int a = 0; a < ACTION_COUNT; a++)
+            if ((who || a != action) && settings.keys[who].of[a] == vk) return true;
     return false;
 }
 // An action has one key, and a key one action (as binding a key does): stepping through the list passes over the keys that
 // another action has, so nothing is taken from it by the way. A jump (the menu's reset to the default) takes the key.
-template <int Row> int get_key() { return key_choice(key_row(g_cfg, false, Row)[0]); }
+template <int Row> int get_key() { return key_choice(settings.keys[0].of[Row]); }
 template <int Row> void set_key(int c)
 {
     const int now = get_key<Row>(), d = c < now ? -1 : 1;
@@ -380,61 +378,40 @@ template <int Row> void set_key(int c)
 }
 
 // ---- Other and Tweaks ---------------------------------------------------------------------------
-// The languages are the game's and data/lang's: read when the menu first shows the row (on its own thread, well after the game
-// has read them with hp2.ini's language), so the row's list is filled in then.
-// the game's text is Latin-1 (pclang.h), the menu's font takes UTF-8
-std::string utf8_of_latin1(const std::string &s)
+const char *const *language_labels()
 {
-    std::string out;
-    for (unsigned char c : s)
-        if (c < 0x80) out += (char)c;
-        else out += (char)(0xC0 | c >> 6), out += (char)(0x80 | (c & 0x3F));
-    return out;
+    Labels &l = new_labels();
+    for (const Language &one : LANGUAGES) l.add(one.name);
+    return l.done();
 }
-
-OverlayRow *g_lang_row;
-Labels *g_lang_labels;
-const char *const k_lang_none[] = {"-"};
-int get_lang()
-{
-    if (g_lang_row && !g_lang_labels) {
-        g_lang_labels = &new_labels();
-        for (const PcLanguage &l : pc_languages()) g_lang_labels->add(utf8_of_latin1(l.name));
-        if (!g_lang_labels->text.empty()) {
-            g_lang_row->choices = g_lang_labels->done();
-            g_lang_row->n = (int)g_lang_labels->text.size();
-        }
-    }
-    return pc_language_index();
-}
+int get_lang() { return language_now(); }
 void set_lang(int c)
 {
     // the game's own calls: on its thread, in the frontend (a race has its texts loaded)
-    pc_game_job([c] {
-        if (pc_racing()) {
+    game::later([c] {
+        if (game::racing()) {
             fprintf(stderr, "[overlay] the language changes in the menus, not in a race\n");
             return;
         }
-        if (c == pc_language_index()) return;
-        pc_language_choose(c);
-        pc_retranslate();
+        if (c == language_now()) return;
+        language_choose(c);
     });
 }
 
-int get_debug() { return g_cfg.debug_menu ? 1 : 0; }
-void set_debug(int c) { g_cfg.debug_menu = c; save(); }
+int get_debug() { return settings.debug_menu ? 1 : 0; }
+void set_debug(int c) { settings.debug_menu = c; save(); }
 
-template <int Section> int get_cheats() { return pc_cheats_on(Section) ? 1 : 0; }
+template <int Section> int get_cheats() { return cheats_on(Section) ? 1 : 0; }
 template <int Section> void set_cheats(int c)
 {
-    pc_game_job([c] { pc_cheats_set(Section, c != 0); });     // the game's table of codes: its memory, its thread
+    game::later([c] { cheats_set(Section, c != 0); });     // the game's table of codes: its memory, its thread
 }
 
 // One of the game's easter eggs, by its number in the table of codes (0 to 8 are the easter eggs)
-template <int Entry> int get_egg() { return pc_cheat_on(Entry) ? 1 : 0; }
+template <int Entry> int get_egg() { return cheat_on(Entry) ? 1 : 0; }
 template <int Entry> void set_egg(int c)
 {
-    pc_game_job([c] { pc_cheat_set(Entry, c != 0); });
+    game::later([c] { cheat_set(Entry, c != 0); });
 }
 
 // ---- the table -------------------------------------------------------------------------------
@@ -465,7 +442,7 @@ void action(int section, const char *label, const Help &h, void (*fn)(void), con
 
 void build()
 {
-    static PcConfig fresh;                  // the defaults
+    static Settings fresh;                  // the defaults
 
     g_group = "Display";
     row(OV_GRAPHICS, "Window", {"Shows the game in a window or on the whole screen.", "The window changes at once.",
@@ -545,9 +522,9 @@ void build()
         const int n = (int)g_key_vk.size();
         g_group = "More keys";
         row(OV_CONTROLS, "Zone Freeze / Helicopter", {"Player 1's key for Zone Freeze; as a cop, to call the helicopter.", "Driving with the keyboard, at once.",
-            "Keys that another action has are passed over."}, keys, n, key_choice(fresh.key_zone[0][0]), get_key<PCB_COUNT>, set_key<PCB_COUNT>);
+            "Keys that another action has are passed over."}, keys, n, key_choice(DEFAULT_KEYS[0].of[ZONE_FREEZE]), get_key<ZONE_FREEZE>, set_key<ZONE_FREEZE>);
         row(OV_CONTROLS, "Zone Zoom / Road Block", {"Player 1's key for Zone Zoom; as a cop, to ask for a road block.", "Driving with the keyboard, at once.",
-            "Keys that another action has are passed over."}, keys, n, key_choice(fresh.key_zone[1][0]), get_key<PCB_COUNT + 1>, set_key<PCB_COUNT + 1>);
+            "Keys that another action has are passed over."}, keys, n, key_choice(DEFAULT_KEYS[0].of[ZONE_ZOOM]), get_key<ZONE_ZOOM>, set_key<ZONE_ZOOM>);
         action(OV_CONTROLS, "Player 1's keys", {"Puts all of player 1's keys back, these two and the table's.", "The table above changes back.",
             "Your own key choices are lost."}, key_defaults, "Reset");
     }
@@ -580,8 +557,7 @@ void build()
 
     g_group = "Game";
     row(OV_OTHER, "Language", {"The language of the game's texts and speech.", "The menus, at once.", "It does not change during a race."},
-        CHOICES(k_lang_none), 0, get_lang, set_lang);
-    g_lang_row = &g_table.back();           // (the table is complete: it does not move again)
+        language_labels(), (int)std::size(LANGUAGES), 0, get_lang, set_lang);
 }
 
 // the folders the menu's rows open, when this run has its own (HP2_DATA, HP2_MEMCARD); else paths.ini's

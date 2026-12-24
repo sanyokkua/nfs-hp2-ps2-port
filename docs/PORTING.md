@@ -15,7 +15,7 @@ Disc: `SLUS_203.62` SHA-1 `6397d4425d55056678ed5a405cc81542f7d4d2ee`, SHA-256
 ## 1. A headless arm64 build that is bit-exact (2026-11-18)
 - `gen.py`: 9,433 functions (+951 leaf entries), 25 files, 226 jump-table functions, 11 s. `gen_iop.py`: STREAM.IRX, 28 functions.
 - `tools/demo_check.sh <hp2_headless>`: all 5 attract recordings replay with 0 differing world checksums (5125, 3125, 3170, 3927,
-  2980 steps), 60 game frames/s headless. Test switches: `HP2_PROFILE=test` (skips PC Profiles), `HP2_KEYSCRIPT` (frame-timed
+  2980 steps), 60 game frames/s headless. Test switches: `HP2_KEYSCRIPT` (frame-timed
   Enter through the language and title screens), `HP2_DEMOREPLAY=n`, `HP2_DEMOQUIT=1`, `HP2_DIAG=1`. This gate guards every later step.
 
 ## 2. The game in a Mac window on MoltenVK (2026-11-18)
@@ -66,7 +66,7 @@ The user's ports share one layout, release model and settings menu (NFSU2 is the
 Upstream rewrote the menus for the PC: a nine-row Options with its own pages, Master Volume, Display renamed HUD, Calibrate
 Display and the DualShock pictures gone, a PC Profiles screen, a centred pause menu. The user wants the PS2's look, with every
 extra in the overlay that the other ports have.
-- **One switch:** `pc_ps2_menus()` (`pcmenu.cpp`, on unless `HP2_PC_MENUS=1`). Every upstream menu edit is a `hook` in
+- **One switch** (gone with the PC menus in 0.3.0, section 7): `pc_ps2_menus()`, on unless `HP2_PC_MENUS=1`. Every upstream menu edit is a `hook` in
   `games/hp2/program.txt` or a change made to the screens in memory as `FRONTB` loads (`port_edits`), so off means the hook calls the
   game's own function. Off: the Options rewrite and its pages, Audio's Master Volume, the Back/Delete hints, the HUD rename and
   Calibrate's removal, the controller pictures, the pause menu's centring, the forced language screen and the Options help-line
@@ -80,12 +80,12 @@ extra in the overlay that the other ports have.
   gone). Frame dumps of the installed app: the PS2's Main Menu (Hot Pursuit, World Racing, Options) with Exit below, the Exit
   question, the PS2's Options (Audio, Controller, Display, Save/Load, Player Names, Credits), help shown as Tab. Overlay shots
   (`HP2_OVERLAY_SCRIPT`/`HP2_OVERLAY_SHOT`): pages, a change saved to `hp2.ini`, language and cheats run on the game's thread,
-  full screen on and off with the menu open, Quit Game exits through the save. Install from the DMG with the real ISO: 40 s; a copy
-  of a 0.1.0 folder (profile `Oleksandr`) moved to the new layout with that profile's save as the card.
+  full screen on and off with the menu open, Quit Game exits through the save. Install from the DMG with the real ISO: 40 s;
+  a copy of a 0.1.0 folder with a profile moved to the new layout with that profile's save as the card.
 - **Overlay design:** NFSU2's `overlay.mm` split into `overlay_core.cpp` (the same code, SDL3) and `overlay_vk.cpp` (a render pass
   with LOAD on the swapchain image after the picture and the FPS counter, so the swapchain also has COLOR_ATTACHMENT and
   TRANSFER_SRC usage; nothing runs while the menu is closed). The font is compiled in (`overlay_font.inc`: CMake, or `xxd -i` in
-  `build_game.sh`). `pc_config_save` holds a lock: the render thread and the game's both save `hp2.ini`.
+  `build_game.sh`). `settings_save` holds a lock: the render thread and the game's both save `hp2.ini`.
 
 ## 6. The porting kit's menu and installer, smoother races (0.3.0, 2026-12-24)
 - **Shared code:** `overlay/`, `installer/` and some of `tools/` come from the porting kit (`kit.lock`; `tools/kit_check.py` compares). The
@@ -107,6 +107,18 @@ extra in the overlay that the other ports have.
 - **Tried and left out:** giving each picture a time to appear (`VK_GOOGLE_display_timing`): little gain for up to a refresh of delay.
 - **Checked:** the demo gate 5 of 5; the update from a 0.2.0 folder, Stop, Rebuild and Remove with the installer from the DMG.
 
+## 7. Our own code in place of nfshp2-port-win's (0.3.0, from 2026-12-24)
+Part by part: a fact sheet of what the console, the game and the players' files force (`docs/clean-room/`), then code written from the
+sheet. One session wrote both, which is weaker than two people. Every part passes the demo gate (5 of 5, 18,327 steps).
+- **Translators, processor core, sound, disc, card** (`engine/ps2/`): sheets P1 to P3.
+- **Settings, texts, menus, race time** (`games/hp2/`, sheet P4): 5,400 lines became 2,000. Gone with the PC menu pages: profiles, the
+  language files (`data/lang/`; the port's few words are in `texts.cpp`) and languages of a player's own.
+  `hp2.ini` of 0.2.0 is read as before (`games/hp2/tests/settings_0.2.ini`).
+- **Checked for P4** against the build before it, the same keys in both: title, main menu, Exit's question, Options, Controller, layouts,
+  Player Names (typed and on the grid), pause with Debug, replay bar, a race; English and German. The save written by Exit is the same
+  but for the test profile's name and the sum over it.
+- **Still nfshp2-port-win's:** the renderer, the window, the gamepad and the films' player.
+
 ## Pitfalls (each cost a run)
 - **Symlinked game folder:** `disc.cpp`'s `recursive_directory_iterator` doesn't follow a symlinked `NFSHP2`; use APFS clones
   (`cp -Rc`).
@@ -118,6 +130,5 @@ extra in the overlay that the other ports have.
 - **Dev runs wrote `hp2.ini` and `saves/` into the repository** (and one was released in 0.1.0): use `tools/play.sh`.
 - **The demo gate needs the headless build:** in a real window scripted Enter presses land in other menus (timing). Check windowed
   builds with frame dumps (`HP2_NATIVESHOT=<path%03d.bmp> HP2_NATIVESHOTN=<frames>`).
-- **`HP2_MEMCARD` turns profiles off, and Exit's save with them** unless the card's folder is used (`mc_card_dir`).
-- **`build/deps/lib/libMoltenVK.dylib` copied from Homebrew can carry a broken signature:** dyld kills `build/release/hp2` (137) when
+- **`HP2_MEMCARD=<folder>`** puts the save elsewhere, for tests.
   it loads it. Re-sign it (`codesign -f -s -`); the app's copy is signed by `assemble_app.sh`.

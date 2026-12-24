@@ -32,10 +32,7 @@ int window_text_next();
 bool window_delete_pressed();           // Delete, or Square / X on the gamepad: once a press
 bool window_key_down(int vk);          // a key of the keyboard is down now, the game's window in front (or the key script has it)
 int window_input_kind();                // the device last used: 0 the keyboard, 1 a gamepad (g_pad_playstation: which)
-// binding a key or a pad button from the menu: the game sees no input until the next press
-void window_capture_begin(int what);    // 1 a key, 2 a pad button
 void window_rumble_port(int port, int small, int large);
 void window_rumble(int small, int large);   // the gamepad's motors: on/off and 0..255
-int window_capture_poll(int &code);     // 0 waiting, 1 key (virtual key), 2 pad button (mask), 3 cancelled
 extern std::atomic<bool> g_pc_ui_dirty; // a setting changed behind the menu's back (Alt+Enter)
 

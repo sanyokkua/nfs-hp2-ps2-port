@@ -259,7 +259,6 @@ bool native_vk_draw(NativeFrame &frame);
 extern std::atomic<uint32_t> g_native_epoch;
 void native_render_wait();                  // the game's thread: until the renderer's has no frame in hand
 float native_narrow();                      // 4:3 over the race's aspect: 1 or less
-void native_vk_gpus(std::vector<std::string> &names, std::string &now);    // the graphics cards there are, and the one that draws
 int native_vk_screen_hz();                  // the refresh rate of the screen the window is on, 0: not known
 int native_aspect();                        // that aspect, 0: 4:3, else the picture's width over its height times 10000: this frame's
 void native_dump_next();                    // TEMP (HP2_F11DUMP): the frame after next dumped, its draws and pictures

@@ -9,7 +9,7 @@
 #include "hw.h"
 #include "layouts_patch.h"
 #include "memory_card.h"
-#include "pcconfig.h"
+#include "settings.h"
 #include "ps2.h"
 #include "setup_iso.h"
 #include "sound_out.h"
@@ -61,10 +61,10 @@ int main()
     for (const auto &word : kLayoutsPatch) SW(word[0], word[1]);
 
 #ifndef HP2_HOST_MAIN
-    pc_config_init();
+    settings_load();
 #endif
     memory_card::insert(card ? card : "saves", {"BASLUS-20362HP2", "BASLUS-20362HP2", "save.dat"});
-    sound_start(g_cfg.volume);
+    sound_start(settings.volume);
     if (!getenv("HP2_NOWINDOW")) window_start();
     thread_start("game", ThreadIs::on_time, true);
     std::thread([] {

@@ -198,7 +198,7 @@ tools/make_dmg.sh                     # the installer DMG, checked by tests/dmg_
 ```
 
 **Diagnostics.** Environment variables: `HP2_DATA=<folder>` (the game's files), `HP2_USER_DIR=<folder>` (another player
-folder), `HP2_PC_MENUS=1` (nfshp2-port-win's PC menus instead of the PS2's), `HP2_NATIVESHOT=<path%03d.bmp>` with
+folder), `HP2_NATIVESHOT=<path%03d.bmp>` with
 `HP2_NATIVESHOTN=<frames>` (frame dumps), `HP2_NATIVELOG=1` (renderer log), `HP2_DEMOREPLAY=<1..5>` with `HP2_DEMOQUIT=1` (play a
 demo recording and check it), `HP2_KEYSCRIPT=<file>` (scripted keys), `HP2_OVERLAY_SCRIPT="<s>:open,<s>:next,..."` with
 `HP2_OVERLAY_SHOT=<prefix>` (scripted settings-menu steps and screenshots). `HP2_PRESENTTRACE=<file>` writes every picture's times

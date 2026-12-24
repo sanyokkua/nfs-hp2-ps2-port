@@ -6,8 +6,10 @@
 static inline unsigned long long __rdtsc() { return __builtin_readcyclecounter(); }   // arm64: the virtual counter
 
 #include "hw.h"
-#include "pcconfig.h"
-#include "pcmenu.h"
+#include "settings.h"
+#include "button_icons.h"
+#include "game.h"
+#include "library.h"
 
 #include <atomic>
 #include <chrono>
@@ -248,7 +250,7 @@ static void set_draw_state(NativeDraw &d)
     set_blend(d, bits, LB(g_texture + 119));
     // TextureInfo::GetScroll: time, ScrollType +0x79, speeds +0x7c, +0x80, step +0x84
     if (LB(g_texture + 121)) {
-        u32 tw = LW(g_pc_ctx->r[28].w[0] - 19576), scale = LW(g_pc_ctx->r[28].w[0] - 32704);
+        u32 tw = LW(game::context->r[28].w[0] - 19576), scale = LW(game::context->r[28].w[0] - 32704);
         float t, speed[2], step;
         memcpy(&t, &scale, 4);
         t *= (float)(s32)tw;
@@ -407,12 +409,12 @@ static void trim_mirror(u32 first)
 // The 3D is widened by the game's own view (HOOK_CreateViewMatricies): the target keeps its 512 pixels across, and the picture
 // shows them wider, so what the game places in those pixels in 2D would come out stretched. So 2D is narrowed again, as a whole:
 // the HUD's panels keep to the screen's left and right edges, the rest to its middle, nothing changes shape.
-// The race's aspect for the frame being made: the setting's, no wider than the window (pc_aspect). Taken once a frame, as the last one is
+// The race's aspect for the frame being made: the setting's, no wider than the window (race_aspect). Taken once a frame, as the last one is
 // handed over: the window goes fullscreen and back on its own thread, and a frame's lists and its picture must have one aspect.
 static int g_aspect_now = -1;
 int native_aspect()
 {
-    if (g_aspect_now < 0) g_aspect_now = pc_aspect();
+    if (g_aspect_now < 0) g_aspect_now = race_aspect();
     return g_aspect_now;
 }
 
@@ -458,9 +460,9 @@ static void unstretch_2d(u32 first, u32 data, float ox)
     size_t n = g_frame.vertices.size() - first;
     if (!n) return;
     bool layer = id == 0 || id == 3;
-    u32 radial = LW(g_pc_ctx->r[28].w[0] - 25124);          // pTextureInfoRadialBlur
+    u32 radial = LW(game::context->r[28].w[0] - 25124);          // pTextureInfoRadialBlur
     if (!layer && g_texture && (g_texture == radial || g_texture == g_prev_texture)) return;    // the whole view, cut in four
-    bool edges = pc_hud_up();
+    bool edges = game::hud_up();
     size_t group = n % 6 ? n : 6;
     for (size_t at = 0; at < n; at += group) {
         NativeVertex *v = &g_frame.vertices[first + at];
@@ -586,10 +588,10 @@ static void resolve_wide_2d()
             static int told;
             static u32 last_frame;
             const float right = 512 - (512 - whole) * f;
-            if (on && q.y0 < 90 && q.x0 > 352 && right - place > 2 && told < 200 && pc_racing()) {
+            if (on && q.y0 < 90 && q.x0 > 352 && right - place > 2 && told < 200 && game::racing()) {
                 if (last_frame != g_frame_no) told++, last_frame = g_frame_no;
                 fprintf(g_hle_log, "hudlog: frame %u quad x %.1f..%.1f y %.1f..%.1f line %.1f..%.1f of %d%s edges %d mode %u: middle %.1f put at %.1f, the right edge's place %.1f%c", g_frame_no, q.x0, q.x1,
-                        q.y0, q.y1, l.lo, l.hi, l.count, l.moving ? " moving" : "", q.edges, pc_input_mode(), whole, place, right, 10);
+                        q.y0, q.y1, l.lo, l.hi, l.count, l.moving ? " moving" : "", q.edges, game::input_mode(), whole, place, right, 10);
             }
         }
         NativeVertex *v = &g_frame.vertices[q.first];
@@ -830,7 +832,7 @@ static void add_strip(u32 data, u32 qwords, u32 flags)
             for (int q : {0, 1, 2, 3, 18, 19, 20, 21}) fprintf(g_hle_log, " [%d] %.4g %.4g %.4g %.4g", q, f[q][0], f[q][1], f[q][2], f[q][3]);
             fputc(10, g_hle_log);
             if (g_light_mat) {                      // eLightMaterial: its head, then the frontend's and the race's data (20 floats each)
-                const u32 m = g_light_mat - (LW(g_pc_ctx->r[28].w[0] - 21424) ? 256 : 192);
+                const u32 m = g_light_mat - (LW(game::context->r[28].w[0] - 21424) ? 256 : 192);
                 fprintf(g_hle_log, "dump material %08x head", m);
                 for (u32 i = 0; i < 8; i++) fprintf(g_hle_log, " %08x", LW(m + i * 4));
                 for (u32 blk : {0x20u, 0x70u}) {
@@ -1252,7 +1254,7 @@ static void clip_now()
 }
 
 // ---- 120 pictures a second: a picture between each two of the race's ------------------------------
-// Options > Graphics > Frame Rate above 60 (g_cfg.pictures). The game still makes 60 frames a second, its physics and its logic untouched.
+// Options > Graphics > Frame Rate above 60 (settings.pictures). The game still makes 60 frames a second, its physics and its logic untouched.
 // The renderer draws each frame twice: first "between", with every draw of strips halfway from where the frame before had it, then as
 // the frame is; 1/120 s apart (native_vk.cpp). So the picture a player sees is half a frame behind what 60 would show.
 // Halfway for a draw is the mean of two clip matrices: this frame's (g_clip), and one made of the camera of the frame before and
@@ -1663,7 +1665,7 @@ void native_particles_end(Ctx &c, u32 from)
                 for (u32 part = LW(list); part && part != list && parts < 4096; part = LW(part)) parts++;
             }
             fprintf(g_hle_log, "fxlog: frame %u system %08x view %u (target %u): %u groups (%u on cars, their view masks and-ed %08x), %u particles; frame memory at %08x, visible particles %d%c",
-                    g_frame_no, system, view ? LW(view) : 99, LW(pc_call(0x105838)) ? LW(LW(pc_call(0x105838))) : 99, groups, with_car, mask, parts, LW(c.r[28].w[0] - 19388),
+                    g_frame_no, system, view ? LW(view) : 99, LW(game::call(0x105838)) ? LW(LW(game::call(0x105838))) : 99, groups, with_car, mask, parts, LW(c.r[28].w[0] - 19388),
                     (int)LW(system + 88), 10);
         }
     }
@@ -1844,7 +1846,7 @@ static void mid_particles(size_t first_draw)
 static int particles_level()
 {
     static const char *env = getenv("HP2_PARTICLES");
-    return env ? atoi(env) : g_cfg.particles ? 1 : 0;
+    return env ? atoi(env) : settings.particles ? 1 : 0;
 }
 // How many of the port's own particles are born and from how far, by the game's own: as many and from as far. They were twice
 // both (till 2026-11-17), and far off, where the game never showed a particle, the dust and the smoke of a car were a few pixels
@@ -1894,7 +1896,7 @@ static inline s32 part_int(float v)         // cvt.w.s, with what cannot be an i
 
 static void attach_direct(u32 tex, float key, u32 data, u32 qwords)     // eAttachDirectData(TextureInfo *, float, void *, ushort)
 {
-    Ctx &c = *g_pc_ctx;
+    Ctx &c = *game::context;
     Ctx saved = c;
     c.r[4].d[0] = (u64)(s64)(s32)tex;
     c.r[5].d[0] = (u64)(s64)(s32)data;
@@ -2258,7 +2260,7 @@ static void port_sprites_check(u32 from, u32 to)
                 if (fabsf(m0.z - (float)zw / 16777216.0f) > 1.0f / 16777216.0f) {
                     static int told_depth;
                     bad_depth++;
-                    if (told_depth++ < 12) fprintf(g_hle_log, "partcheck: depth: the game's %06x, the port's %06x (shift %u)%c", zw, (u32)(m0.z * 16777216.0f), LW(g_pc_ctx->r[28].w[0] - 23440), 10);
+                    if (told_depth++ < 12) fprintf(g_hle_log, "partcheck: depth: the game's %06x, the port's %06x (shift %u)%c", zw, (u32)(m0.z * 16777216.0f), LW(game::context->r[28].w[0] - 23440), 10);
                 }
                 // the port's middle is the place itself; the game's is that cut down to a whole pixel
                 const double dx = mcx - gcx, dy = mcy - gcy, off = std::max(std::max(-dx, dx - 1.0), std::max(-dy, dy - 1.0));
@@ -2314,7 +2316,7 @@ bool native_particles_draw(Ctx &c)
     static const bool check = getenv("HP2_PARTCHECK") && atoi(getenv("HP2_PARTCHECK")) == 1;
     g_port_checking = false;
     if (particles_level() < 1) return false;
-    g_pc_ctx = &c;
+    game::context = &c;
     const u32 system = c.r[4].w[0], view = c.r[5].w[0];
     if (!system || !view) return false;
     if (check) {
@@ -3104,7 +3106,7 @@ static void mid_resolve()
 static void mid_frame()
 {
     static const bool off = getenv("HP2_NO120") != nullptr;
-    g_double_now = !off && pc_picture_rate() > 60 && pc_racing();
+    g_double_now = !off && settings.frame_rate > 60 && game::racing();
     g_mid_prev.swap(g_mid_now);
     g_mid_now.clear();
     g_mid_order_prev.swap(g_mid_order_now);
@@ -3168,14 +3170,14 @@ void native_read_list(u32 list)
             break;
         case EDMA_LIGHTMATERIAL:
             // eLightMaterial: the frontend's data at +192, the race's at +256 by InGameFlag
-            g_light_mat = data ? data + (LW(g_pc_ctx->r[28].w[0] - 21424) ? 256 : 192) : 0;
+            g_light_mat = data ? data + (LW(game::context->r[28].w[0] - 21424) ? 256 : 192) : 0;
             break;
         case EDMA_DIRECT:
             {   // TEMP HP2_FXLOG: the packets as the lists have them
                 static const bool on = getenv("HP2_FXLOG") != nullptr;
                 if (on && g_frame_no % 120 == 0)
                     fprintf(g_hle_log, "fxlog: frame %u list %08x packet for target %u (%s) tex %s, %u qwords, data %08x%s%c", g_frame_no, list, g_target ? LW(g_target) : 99,
-                            g_target ? pc_str(LW(g_target + 4)).c_str() : "-", g_texture ? (const char *)host(g_texture + 8) : "-", LH(node + 10), data,
+                            g_target ? guest_text(LW(g_target + 4)).c_str() : "-", g_texture ? (const char *)host(g_texture + 8) : "-", LH(node + 10), data,
                             mid_particle_data(data) ? " (particles)" : "", 10);
             }
             if (main_target()) {
@@ -3242,7 +3244,7 @@ static void log_frame()
             (unsigned long long)g_stat.verts, (unsigned long long)g_stat.tris, g_frame.draws.size());
     for (auto &t : g_by_target) {
         if (!t.target) continue;
-        fprintf(g_hle_log, "native: target %u %s scissor %d %d %d %d strips %llu direct %llu +44 %x +74 %g\n", LW(t.target), pc_str(LW(t.target + 4)).c_str(),
+        fprintf(g_hle_log, "native: target %u %s scissor %d %d %d %d strips %llu direct %llu +44 %x +74 %g\n", LW(t.target), guest_text(LW(t.target + 4)).c_str(),
                 LW(t.target + 0x14), LW(t.target + 0x18), LW(t.target + 0x1c), LW(t.target + 0x20), (unsigned long long)t.strips,
                 (unsigned long long)t.direct, LW(t.target + 0x44), *(float *)host(t.target + 0x74));
         for (u32 m = 0; m < 4; m++) {
@@ -3288,7 +3290,6 @@ static std::condition_variable g_render_cv;
 static bool g_render_busy, g_render_started;
 static const bool g_render_sync = getenv("HP2_RENDERSYNC") != nullptr;
 static u32 g_seen_epoch;                    // g_native_epoch as this thread last took note of it
-void pc_heap_report(u32 frame);
 
 static void render_thread()
 {
@@ -3407,10 +3408,10 @@ static void hud_between()
 // (native_vk.cpp, trace_picture), tools/motion_report.py reads them
 static void note_world_time()
 {
-    const u32 gp = g_pc_ctx->r[28].w[0];
+    const u32 gp = game::context->r[28].w[0];
     static float last;
     float now = 0;
-    if (pc_racing() && LW(gp - 22120)) {
+    if (game::racing() && LW(gp - 22120)) {
         const u32 time = LW(gp - 19572);
         memcpy(&now, &time, 4);
     }
@@ -3423,7 +3424,7 @@ static void trace_frame()
     static const bool on = getenv("HP2_PRESENTTRACE") != nullptr;
     if (!on) return;
     memset(g_frame.trace, 0, sizeof g_frame.trace);
-    const u32 gp = g_pc_ctx->r[28].w[0], world = pc_racing() ? LW(gp - 22120) : 0;
+    const u32 gp = game::context->r[28].w[0], world = game::racing() ? LW(gp - 22120) : 0;
     if (!world || !LW(world + 28)) return;
     float *t = g_frame.trace;
     const u32 car = LW(world + 44), time = LW(gp - 19572), step = LW(gp - 19596);
@@ -3439,10 +3440,10 @@ void native_end_frame()
 {
     log_frame();
     // for the next frame's lists: eGetRenderTarget, eRenderTarget::GetTextureInfo. gp-24920 has swapped by now
-    g_rvm_target = pc_call(0x105848, 7);
-    g_rvm_texture = g_rvm_target ? pc_call(0x105aa0, g_rvm_target) : 0;
-    g_prev_target = LW(g_pc_ctx->r[28].w[0] - 24920);
-    g_prev_texture = g_prev_target ? pc_call(0x105aa0, g_prev_target) : 0;
+    g_rvm_target = game::call(0x105848, 7);
+    g_rvm_texture = g_rvm_target ? game::call(0x105aa0, g_rvm_target) : 0;
+    g_prev_target = LW(game::context->r[28].w[0] - 24920);
+    g_prev_texture = g_prev_target ? game::call(0x105aa0, g_prev_target) : 0;
     u32 falloff = LW(0x32f6d0);             // pTextureInfoSpecularFalloff
     g_frame.road_specular = falloff ? native_texture(falloff, g_frame_no) : nullptr;
     g_frame.road_mode = g_frame.road_specular ? native_tex_mode(*g_frame.road_specular) : 0;
@@ -3451,18 +3452,18 @@ void native_end_frame()
     u32 car_env = LW(0x330544) == 3 ? LW(0x32f6d8) : 0;      // CurrentGameFlowState (gp-21420), pTextureInfoCarSelectEnvMap (gp-25112)
     g_frame.env_override = car_env ? native_texture(car_env, g_frame_no) : nullptr;
     g_frame.env_mode = g_frame.env_override ? native_tex_mode(*g_frame.env_override) : 0;
-    u32 env = pc_call(0x105848, 8);
-    u32 env_info = env ? pc_call(0x105aa0, env) : 0;
+    u32 env = game::call(0x105848, 8);
+    u32 env_info = env ? game::call(0x105aa0, env) : 0;
     g_frame.env_linear = !env_info || LB(env_info + 0x6f) != 0;
     memcpy(g_frame.samples, host(0x2d7130), sizeof g_frame.samples);            // ReflectionSamples
     // The rects StuffSun asked for this frame: gp-24684 is this frame's queue by now (ExecuteRenderStageQueue swapped them)
     g_frame.depth_rects.clear();
-    u32 stage_head = LW(g_pc_ctx->r[28].w[0] - 24684) + 2128;
+    u32 stage_head = LW(game::context->r[28].w[0] - 24684) + 2128;
     for (u32 n = LW(stage_head); n != stage_head && g_frame.depth_rects.size() < 16; n = LW(n))
         g_frame.depth_rects.push_back({(int)LH(n + 20), (int)LH(n + 22), (int)LH(n + 24), (int)LH(n + 26)});
     memcpy(g_frame.back_samples, host(0x2d9158), sizeof g_frame.back_samples);  // BackReflectionSamples
     native_texture_take_time(g_frame.tex_ms, g_frame.tex_decoded);
-    if (g_lod_flip_now >= 0 && pc_racing()) {
+    if (g_lod_flip_now >= 0 && game::racing()) {
         static double verts[2], draws[2];
         static int n[2];
         verts[g_lod_flip_now] += (double)(g_frame.strip_vertices + g_frame.vertices.size());
@@ -3489,8 +3490,7 @@ void native_end_frame()
     g_frame.epoch = g_seen_epoch;
     g_frame.cache_top = g_cache_top;
     hand_over();
-    pc_heap_report(g_frame_no);
-    g_aspect_now = pc_aspect();
+    g_aspect_now = race_aspect();
     g_frame.list_ms = 0;
     // the GPU's cache is not what this thread took it for (a frame did not reach it): this side of it emptied. The frames made
     // meanwhile are not drawn (NativeFrame::epoch).
@@ -3575,7 +3575,7 @@ void HOOK_elSetupLightContext__FP13eLightContextP8bMatrix4T1P8bVector4P5eView(Ct
 
 void HOOK_AttachTextureEnvDirect__FP9eDmaChainP11TextureInfo(Ctx &c, void (*orig)(Ctx &))
 {
-    g_pc_ctx = &c;
+    game::context = &c;
     g_texture = c.r[5].w[0];
     g_clip_new = true;
     orig(c);
@@ -3587,7 +3587,7 @@ static const u32 kFogPalette = 0x2da780, kFocusPalettes = 0x2db380, kDrawFog = 0
 // eGetView: a player's view, if it and its target are active
 static u32 active_view_target(u32 id)
 {
-    u32 view = pc_call(0x107c90, id);
+    u32 view = game::call(0x107c90, id);
     if (!view || !LB(view + 4)) return 0;
     u32 target = LW(view + 48);
     return target && LW(target + 8) ? target : 0;
@@ -3629,8 +3629,8 @@ static int shadows_level()
 {
     static const char *env = getenv("HP2_SHADOWS");
     // a race's only: the showroom and the menus keep the game's own (the user, 2026-11-17: the port's shadow is not wanted there)
-    if (!pc_racing()) return 0;
-    return env ? atoi(env) : g_cfg.shadows;
+    if (!game::racing()) return 0;
+    return env ? atoi(env) : settings.shadows;
 }
 
 static const int kShadowCells = 32;                 // the map is 8 x 4 cells, a car each (native_vk.cpp, kShadowAcross)
@@ -3702,12 +3702,12 @@ static int shadow_car(Ctx &c, u32 info, const float pose[16], bool moves, const 
     s.moves = moves;
     if (moves) memcpy(s.move, move, sizeof s.move);
     // the ray: the game's own (0x120d60 takes the car's place, leaves the place less the sun's at 0x332920, never steeper... than
-    // 4600 of 65536 of a turn above the ground). Its argument goes below the stack, where pc_call's own frame does not reach
+    // 4600 of 65536 of a turn above the ground). Its argument goes below the stack, where game::call's own frame does not reach
     const u32 at = (c.r[29].w[0] - 0x100) & ~15u;
     float place[4] = {pose[12], pose[13], pose[14], 1.0f};
     memcpy(host(at), place, 16);
-    g_pc_ctx = &c;
-    pc_call(0x120d60, at);
+    game::context = &c;
+    game::call(0x120d60, at);
     float ray[3];
     memcpy(ray, host(0x332920), 12);
     double l[3] = {ray[0], ray[1], ray[2]};
@@ -3839,7 +3839,7 @@ static void shadow_sun(ShadowCar &s, u32 id)
     n.kind = 1;
     n.cell = (u16)s.cell;
     n.colour[3] = s.strength;
-    const double softer = std::min(std::max(g_cfg.shadow_softness, 25), 200) * 0.01;
+    const double softer = std::min(std::max(settings.shadow_softness, 25), 200) * 0.01;
     n.soft = (float)(kShadowSoftMost * softer / (2.0 * s.reach));
     n.low = (float)(kShadowSoftLeast / (2.0 * s.reach));
     n.high = (float)(kShadowSoftRise * softer * s.deep / s.reach);      // a metre along the ray is 1 / (2 deep) of the third
@@ -4110,7 +4110,7 @@ static void shadow_end()
 static void ao_end()
 {
     static const char *env = getenv("HP2_AO");
-    if (!(env ? atoi(env) : g_cfg.ao) || !pc_racing()) return;
+    if (!(env ? atoi(env) : settings.ambient_occlusion) || !game::racing()) return;
     for (u32 id = 1; id <= 2; id++) {
         u32 at = 0;
         for (size_t i = 0; i < g_frame.draws.size(); i++) {
@@ -4163,7 +4163,7 @@ static void read_palette(NativeFx &f, u32 addr)
 
 void HOOK_eAttachFog__FP9eDmaChainUi(Ctx &c, void (*orig)(Ctx &))
 {
-    g_pc_ctx = &c;
+    game::context = &c;
     orig(c);
     if (!LW(kDrawFog)) return;
     for (u32 id = 1; id <= 2; id++)
@@ -4176,7 +4176,7 @@ void HOOK_eAttachFog__FP9eDmaChainUi(Ctx &c, void (*orig)(Ctx &))
 
 void HOOK_eAttachDepthOfField__FP9eDmaChainUiUi(Ctx &c, void (*orig)(Ctx &))
 {
-    g_pc_ctx = &c;
+    game::context = &c;
     orig(c);
     if (!c.r[2].w[0]) return;                           // nothing out of focus
     for (u32 id = 1; id <= 2; id++)
@@ -4185,11 +4185,11 @@ void HOOK_eAttachDepthOfField__FP9eDmaChainUiUi(Ctx &c, void (*orig)(Ctx &))
 
 void HOOK_eAttachBlackAndWhite__FP9eDmaChainUiUi(Ctx &c, void (*orig)(Ctx &))
 {
-    g_pc_ctx = &c;
+    game::context = &c;
     orig(c);
     u32 force = LW(c.r[28].w[0] - 24048);               // ForceBlackAndWhite
     for (u32 id = 1; id <= 2; id++) {
-        u32 view = pc_call(0x107c90, id);
+        u32 view = game::call(0x107c90, id);
         if (!view) continue;
         u32 target = LW(view + 48);
         if (!target) continue;
@@ -4617,19 +4617,19 @@ void HOOK_RenderStrips__6eModelP8bMatrix4P13eLightContextUiT1(Ctx &c, void (*ori
 
 void HOOK_CreateViewMatricies__FP5eViewP8bMatrix4T1T1T1T1T1fff(Ctx &c, void (*orig)(Ctx &))
 {
-    g_pc_ctx = &c;
+    game::context = &c;
     u32 view = c.r[4].w[0], target = view ? LW(view + 48) : 0, id = target ? LW(target) : 99;
     // The mirror's far plane. Its camera has 192 m (RearViewMirrorCameraMover::Update, 0x1590e4: near 0.75, far 192), the players' have
     // 10000, so the mirror lost everything past 192 m to the frustum whatever its size, and the draw distance changed nothing in it. The
     // far plane goes with the setting: the function's own farz (f13), which overrides the camera's when it is not 0. Camera: FarZ +128.
-    if (g_cfg.draw_distance != 100 && view && LW(view) == 3 && c.f[13].u << 1 == 0 && LW(view + 56)) {
+    if (settings.draw_distance != 100 && view && LW(view) == 3 && c.f[13].u << 1 == 0 && LW(view + 56)) {
         float far_z;
         memcpy(&far_z, host(LW(view + 56) + 128), 4);
-        far_z = far_z * (float)g_cfg.draw_distance / 100.0f;
+        far_z = far_z * (float)settings.draw_distance / 100.0f;
         if (far_z > 0 && far_z < 10000.0f) memcpy(&c.f[13].u, &far_z, 4);
     }
     float f = native_narrow();
-    if (f >= 1 || id > 2 || !pc_racing()) {
+    if (f >= 1 || id > 2 || !game::racing()) {
         orig(c);
         return;
     }
@@ -4649,7 +4649,7 @@ void HOOK_CreateViewMatricies__FP5eViewP8bMatrix4T1T1T1T1T1fff(Ctx &c, void (*or
 static void set_frame_rate(Ctx &c)
 {
     static const u32 retail = LW(c.r[28].w[0] - 25272);
-    SW(c.r[28].w[0] - 25272, pc_world_rate() > 30 ? 0 : retail);
+    SW(c.r[28].w[0] - 25272, settings.race_steps() > 30 ? 0 : retail);
 }
 
 // HP2_SPEEDTRACE=<m/s>: the frames around a car passing that speed. Car: Position +96, Velocity +112, wheels down +956, ForwardSpeed +960, gear +968, throttle +972, rpm +976
@@ -4692,7 +4692,7 @@ static void speed_trace(Ctx &c, u32 world, int n, float step, float wt)
 static void speed_log(Ctx &c)
 {
     static const bool on = getenv("HP2_SPEEDLOG") != nullptr;
-    if (!on || !pc_racing()) return;
+    if (!on || !game::racing()) return;
     const u32 gp = c.r[28].w[0], world = LW(gp - 22120);
     if (!world) return;
     const int n = (int)LW(world + 28);
@@ -4753,7 +4753,7 @@ static void speed_log(Ctx &c)
             const u32 m = LW(car + 48), vt = m ? LW(m + 4) : 0;     // the mover: 1 the belt, 2 real physics, 3 mellow
             mover[i] = vt == 0x2bb090 ? 1 : vt == 0x2aeac8 ? 2 : vt == 0x2bc730 ? 3 : 0;
         }
-    fprintf(stderr, "speedlog: fps %d replay %u paused %u slow %u real %.2f world %.2f step %.4f n %d", g_cfg.frame_rate, rm ? LW(rm) : 0, rm ? LW(rm + 16) : 0, rm ? LW(rm + 20) : 0,
+    fprintf(stderr, "speedlog: fps %d replay %u paused %u slow %u real %.2f world %.2f step %.4f n %d", settings.frame_rate, rm ? LW(rm) : 0, rm ? LW(rm + 16) : 0, rm ? LW(rm + 20) : 0,
             real / 4000.0, wt, step, n);
     for (int i = 0; i < n; i++) fprintf(stderr, " | %.0f %.1f %.1f %.0f %u %.2f %d", t[i].dist, t[i].last, t[i].top, t[i].jolt, t[i].bad, boost[i], mover[i]);
     fprintf(stderr, "\n");
@@ -5079,7 +5079,7 @@ void HOOK_Record__8PidErrorff(Ctx &c, void (*orig)(Ctx &))
 {
     static const bool by_frames = getenv("HP2_PIDFRAMES") != nullptr;
     const u32 self = c.r[4].w[0], rc = LW(c.r[28].w[0] - 22216);
-    const u32 times = by_frames || (rc && LW(rc) == 9) ? 1u : (u32)std::min(std::max(pc_world_rate() / 30, 1), 8);
+    const u32 times = by_frames || (rc && LW(rc) == 9) ? 1u : (u32)std::min(std::max(settings.race_steps() / 30, 1), 8);
     for (u32 a : {self, self + 16}) {
         const u32 base = LB(a + 3);
         if (!base) continue;
@@ -5124,7 +5124,7 @@ void HOOK_Think__13TrafficDriverf(Ctx &c, void (*orig)(Ctx &))
         const u32 gp = c.r[28].w[0], rc = LW(gp - 22216), car = LW(driver), info = car ? LW(car + 20) : 0;
         static const bool by_frames = getenv("HP2_TRAFFICFRAMES") != nullptr;
         int me = -1;
-        if (pc_world_rate() > 30 && !(rc && LW(rc) == 9) && !by_frames && info && LW(info + 8) == 3) {
+        if (settings.race_steps() > 30 && !(rc && LW(rc) == 9) && !by_frames && info && LW(info + 8) == 3) {
             const u32 world = LW(gp - 22120);
             const int from = (int)LW(world + 40), count = (int)LW(world + 28) - from;
             for (int i = 0; i < count && i < 6; i++)
@@ -5186,8 +5186,8 @@ static float turn_fl(u32 a)
 int native_turntest_pad()
 {
     static const char *want = getenv("HP2_TURNTEST");
-    if (!want || !g_pc_ctx || !pc_car_input()) return 0;
-    const u32 gp = g_pc_ctx->r[28].w[0], world = LW(gp - 22120), car = world ? LW(world + 44) : 0;
+    if (!want || !game::context || !game::drives(0)) return 0;
+    const u32 gp = game::context->r[28].w[0], world = LW(gp - 22120), car = world ? LW(world + 44) : 0;
     if (!car) return 0;
     const float speed = turn_fl(car + 960), now = turn_fl(gp - 19572);
     if (g_turn_phase == 0 && speed >= (float)atof(want)) g_turn_phase = 1, g_turn_from = now;
@@ -5200,7 +5200,7 @@ static void turntest_log(Ctx &c)
 {
     static const bool on = getenv("HP2_TURNTEST") != nullptr;
     static int after;
-    if (!on || !pc_car_input()) return;
+    if (!on || !game::drives(0)) return;
     if (g_turn_phase == 2 && ++after > 60) return;
     const u32 gp = c.r[28].w[0], driver = c.r[4].w[0], car = LW(driver + 560);
     static bool named;
@@ -5238,7 +5238,7 @@ static void steering_hook(Ctx &c, void (*orig)(Ctx &))
         tested = true;
         steer_selftest(c, orig);
     }
-    if (off || pc_world_rate() == 30 || (rc && LW(rc) == 9)) {
+    if (off || settings.race_steps() == 30 || (rc && LW(rc) == 9)) {
         orig(c);
         return;
     }
@@ -5271,7 +5271,7 @@ static bool g_drv_told;
 void HOOK_BuildQuaternionTable__14AnimatedDriverP10eAnimationP11bQuaternionP8bVector3(Ctx &c, void (*orig)(Ctx &))
 {
     static const bool off = getenv("HP2_NODRIVER60") != nullptr;
-    g_drv_on = !off && pc_world_rate() > 30;
+    g_drv_on = !off && settings.race_steps() > 30;
     g_drv_part = 0;
     orig(c);
     g_drv_on = false;
@@ -5325,7 +5325,7 @@ static bool g_nis_told;
 void HOOK_Render__10NisManagerP5eView(Ctx &c, void (*orig)(Ctx &))
 {
     static const bool off = getenv("HP2_NODRIVER60") != nullptr;
-    g_nis_on = !off && pc_world_rate() > 30;
+    g_nis_on = !off && settings.race_steps() > 30;
     orig(c);
     g_nis_on = false;
 }
@@ -5468,7 +5468,7 @@ void HOOK_Think__15AICarControllerf(Ctx &c, void (*orig)(Ctx &))
     const u32 gp = c.r[28].w[0], rc = LW(gp - 22216);
     // the attract demo (RCSTATE_REPLAY_DEMO_MODE) is a PS2 recording, its racers' thinking that of 30 frames; a replay made here thinks as it
     // was made
-    if (pc_world_rate() == 30 || (rc && LW(rc) == 9)) {
+    if (settings.race_steps() == 30 || (rc && LW(rc) == 9)) {
         orig(c);
         return;
     }
@@ -5490,7 +5490,7 @@ void HOOK_Think__15AICarControllerf(Ctx &c, void (*orig)(Ctx &))
     // left from wherever the race had got to, its first step gave a racer a turn the recording had not given, or took one away. A
     // racer that thinks at another step drives a little differently, the world leaves the recording, and the game closes the replay.
     // So the count is kept with each snapshot of the race and put back when a replay starts from it (native_think_state,
-    // native_think_restore; the snapshot hooks of pcplatform.cpp).
+    // native_think_restore; the snapshot hooks of games/hp2/race_time.cpp).
     s64 tick, prev;
     think_ticks(gp, tick, prev);
     bool turn = false;
@@ -5519,14 +5519,14 @@ static bool player_view(u32 info)
 void HOOK_TreeCull__20ScenerySectionHeaderP15SceneryCullInfo(Ctx &c, void (*orig)(Ctx &))
 {
     const u32 info = c.r[5].w[0];
-    if (g_cfg.draw_distance == 100 || !player_view(info)) {
+    if (settings.draw_distance == 100 || !player_view(info)) {
         orig(c);
         return;
     }
     const u32 h = LW(info + 192);
     float f;
     memcpy(&f, &h, 4);
-    f *= g_cfg.draw_distance * 0.01f;
+    f *= settings.draw_distance * 0.01f;
     u32 scaled;
     memcpy(&scaled, &f, 4);
     SW(info + 192, scaled);
@@ -5543,7 +5543,7 @@ void HOOK_TreeCull__20ScenerySectionHeaderP15SceneryCullInfo(Ctx &c, void (*orig
 // TEMP (HP2_LODLOG=1): what is still drawn below its best model. Scenery: the kinds with no first model, which go by their size as on the
 // PS2 (each kind once, and the counts every 600 frames). Cars: every 20th frame each car of the player's view, with its size on the screen
 // (the game's own GetPixelSize for a sphere of 3), the strips its Render handed over and the two Force tweakables as Render found them.
-static bool max_detail_now() { return g_lod_flip_now >= 0 ? g_lod_flip_now != 0 : g_cfg.max_detail != 0; }
+static bool max_detail_now() { return g_lod_flip_now >= 0 ? g_lod_flip_now != 0 : settings.max_detail != 0; }
 static const bool g_lod_log = getenv("HP2_LODLOG") != nullptr;
 static u64 g_lod_scenery, g_lod_scenery_bare;
 
@@ -5563,10 +5563,10 @@ void HOOK_GetPixelSize__5eViewPC8bVector3f(Ctx &c, void (*orig)(Ctx &))
     g_car_size_next = false;
     const u32 view = c.r[4].w[0];
     orig(c);
-    if (!car || g_cfg.draw_distance == 100 || !view) return;
+    if (!car || settings.draw_distance == 100 || !view) return;
     const u32 id = LW(view);
     if (id < 1 || id > 3) return;
-    c.r[2].d[0] = (u64)(s64)((s64)(s32)c.r[2].w[0] * g_cfg.draw_distance / 100);
+    c.r[2].d[0] = (u64)(s64)((s64)(s32)c.r[2].w[0] * settings.draw_distance / 100);
 }
 static u64 g_lod_kept_reflections;
 
@@ -5954,7 +5954,7 @@ static void reflections_schedule()
     static int applied = -1;
     if (applied < 0)
         for (u32 i = 0; i < 72; i++) game[i] = LW(table + i * 4);
-    const int want = g_cfg.reflections && !exact ? 1 : 0;
+    const int want = settings.reflections && !exact ? 1 : 0;
     if (want == applied) return;
     for (u32 i = 0; i < 72; i++) SW(table + i * 4, want ? 1 : game[i]);
     applied = want;
@@ -5992,8 +5992,8 @@ void HOOK_WhatSectionsShouldWeDraw__20GrandSceneryCullInfoPsiP15SceneryCullInfo(
     orig(c);
     // (and on a picture wider than 16:9, whatever the distance: the zone's list is what the PS2's view could see from it, and a
     // view twice as wide looks past its sides; the user, 2026-11-17: the sides drawn as the draw distance draws the far)
-    const bool ultrawide = pc_racing() && native_narrow() < 0.74f;
-    if ((g_cfg.draw_distance == 100 && !ultrawide) || !player_view(info)) return;
+    const bool ultrawide = game::racing() && native_narrow() < 0.74f;
+    if ((settings.draw_distance == 100 && !ultrawide) || !player_view(info)) return;
     int count = (int)c.r[2].w[0];
     bool listed[100] = {};
     for (int i = 0; i < count; i++) {
@@ -6352,10 +6352,10 @@ static void cull_view_native(Ctx &c)
     // the size's H: larger for a player's view by the draw distance (HOOK_TreeCull)
     u32 h_bits = LW(cull + 192);
     const bool player = player_view(cull);
-    if (g_cfg.draw_distance != 100 && player) {
+    if (settings.draw_distance != 100 && player) {
         float f;
         memcpy(&f, &h_bits, 4);
-        f *= g_cfg.draw_distance * 0.01f;
+        f *= settings.draw_distance * 0.01f;
         memcpy(&h_bits, &f, 4);
     }
     const bool max_detail = max_detail_now();
@@ -6522,13 +6522,13 @@ void HOOK_eSwapFrameMallocBuffers__Fv(Ctx &c, void (*orig)(Ctx &))
 // have grown to.
 static void limits_frame(Ctx &c)
 {
-    if (!pc_racing()) return;
+    if (!game::racing()) return;
     static u32 frames, cache_peak, cars_peak, heap_free = ~0u, heap_largest = ~0u;
     const u32 gp = c.r[28].w[0];
     if (g_cache_top > cache_peak) cache_peak = g_cache_top;
     if (g_shadow_cars.size() > cars_peak) cars_peak = (u32)g_shadow_cars.size();
     if (frames % 64 == 0) {                 // the game's heap: bCountFreeMemory, bLargestMalloc (they only read)
-        const u32 free_now = pc_call(0x257988, 0), largest = pc_call(0x2579b0, 0);
+        const u32 free_now = game::call(0x257988, 0), largest = game::call(0x2579b0, 0);
         if (free_now < heap_free) heap_free = free_now;
         if (largest < heap_largest) heap_largest = largest;
     }
@@ -6569,7 +6569,7 @@ static void limits_frame(Ctx &c)
     for (int i = 0; i < n; i++) news |= rows[i].kind == 2 ? rows[i].used < told[i] : rows[i].used > told[i];
     if (!news) return;
     first = false;
-    fprintf(g_hle_log, "limits: frame %u, draw distance %d, picture aspect %d:", g_frame_no, g_cfg.draw_distance, native_aspect());
+    fprintf(g_hle_log, "limits: frame %u, draw distance %d, picture aspect %d:", g_frame_no, settings.draw_distance, native_aspect());
     for (int i = 0; i < n; i++) {
         const Row &r = rows[i];
         const char *mark = r.kind != 2 && r.used > told[i] && told[i] ? " (up)" : "";
@@ -6587,17 +6587,17 @@ static void limits_frame(Ctx &c)
 
 void HOOK_eDisplayFrame__Fv(Ctx &c, void (*orig)(Ctx &))
 {
-    g_pc_ctx = &c;
+    game::context = &c;
     set_frame_rate(c);
     speed_log(c);
-    pc_paint_buttons();         // the device changes in a race too
-    g_frame.wide = native_narrow() < 1 && pc_racing();
+    button_icons_frame();         // the device changes in a race too
+    g_frame.wide = native_narrow() < 1 && game::racing();
     mid_frame();
     g_frame.doubled = g_double_now;
-    g_frame.pictures = g_double_now ? pc_picture_rate() : 0;
+    g_frame.pictures = g_double_now ? settings.frame_rate : 0;
     // Reflections at High go by the frame rate chosen (the user, 2026-11-14): at 120 the mirror and the cars' reflections are drawn
     // for the picture between too
-    g_frame.mid_views = g_double_now && g_cfg.reflections == 2;
+    g_frame.mid_views = g_double_now && settings.reflections == 2;
     car_detail();
     reflections_schedule();
     // TEMP diagnostics (HP2_FRAMEMEM=1): the frame malloc buffer and the mirror's draws, for the mirror that shows only the sky
@@ -6618,14 +6618,14 @@ void HOOK_eDisplayFrame__Fv(Ctx &c, void (*orig)(Ctx &))
         }
         if (g_frame_no % 300 == 0) {
             fprintf(g_hle_log, "framemem: frame %u half %u used %u peak %u failed frames %u maxfail %u free %u largest %u dd %d detail %d, scenery table peak %u (the PS2's 4200)\n", g_frame_no,
-                    LW(gp - 19392), used, peak, fails, LW(gp - 19364), pc_call(0x257988, 0), pc_call(0x2579b0, 0), g_cfg.draw_distance, g_cfg.max_detail, g_draw_table_peak);
+                    LW(gp - 19392), used, peak, fails, LW(gp - 19364), game::call(0x257988, 0), game::call(0x2579b0, 0), settings.draw_distance, settings.max_detail, g_draw_table_peak);
             fflush(g_hle_log);
         }
     }
     {
         orig(c);
     }
-    if (diag && pc_racing()) {
+    if (diag && game::racing()) {
         u32 draws = 0, verts = 0;
         for (const NativeDraw &d : g_frame.draws)
             if (d.target == 7) draws++, verts += d.count;

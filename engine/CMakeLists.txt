@@ -31,8 +31,8 @@ endif()
 # takes nfshp2-web's null backends.
 file(STRINGS src/mac/sources.txt HP2_SOURCES REGEX "^[^#]")
 set(RT_COMMON ${HP2_SOURCES})
-list(FILTER RT_COMMON INCLUDE REGEX "^(engine/recomp|engine/ps2|games/hp2/(boot|game_fixes|view_test))")
-list(FILTER RT_COMMON EXCLUDE REGEX "native_vk")
+list(FILTER RT_COMMON INCLUDE REGEX "^(engine/recomp|engine/ps2|games/hp2/)")
+list(FILTER RT_COMMON EXCLUDE REGEX "native_vk|options|key_sync")
 list(TRANSFORM HP2_SOURCES PREPEND ${REPO}/)
 list(TRANSFORM RT_COMMON PREPEND ${REPO}/)
 
@@ -121,9 +121,9 @@ target_link_options(hp2 PRIVATE -Wl,-rpath,@executable_path/../Frameworks)
 
 # ---- tests of the settings menu's table, its keys and the player's folders ----
 add_executable(options_test ${REPO}/games/hp2/tests/options_test.cpp ${REPO}/games/hp2/options.cpp ${REPO}/games/hp2/key_sync.cpp
-               ${MAC}/keys.cpp ${RT}/pcconfig.cpp ${OVERLAY_CORE_SOURCES})
+               ${MAC}/keys.cpp ${REPO}/games/hp2/settings.cpp ${OVERLAY_CORE_SOURCES})
 target_compile_options(options_test PRIVATE ${HP2_FLAGS})
-target_compile_definitions(options_test PRIVATE OVERLAY_PREFIX="HP2")
+target_compile_definitions(options_test PRIVATE OVERLAY_PREFIX="HP2" OLD_SETTINGS="${REPO}/games/hp2/tests/settings_0.2.ini")
 target_include_directories(options_test PRIVATE ${HP2_INCLUDES} ${OVERLAY_INCLUDE_DIRS} ${REPO}/games/hp2 ${HP2_DEPS}/include)
 target_link_libraries(options_test PRIVATE ${HP2_DEPS}/lib/libSDL3.0.dylib)
 set_target_properties(options_test PROPERTIES BUILD_RPATH "${HP2_DEPS}/lib")

@@ -19,3 +19,4 @@ void pad_rumble_quiet(bool quiet);                  // the window is not in fron
 void pad_rumble_gate(int slot, bool on);            // off: this pad's player is not using it (the keyboard is)
 void pad_virtual(int slot, bool south, bool right_trigger);     // HP2_VPADS: presses on a test pad
 void pad_settle(int ms);                            // waits, that long at most, until the pads' motors are as last asked: before the program ends
+extern int g_pad_steering_now;             // the steering setting while driving, else 100 (window_host.cpp keeps it)
