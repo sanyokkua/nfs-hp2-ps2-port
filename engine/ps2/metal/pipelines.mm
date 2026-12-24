@@ -131,8 +131,8 @@ id<MTLRenderPipelineState> over(Over which, int samples)
 {
     id<MTLRenderPipelineState> __strong &p = overs[which][samples];
     if (p) return p;
-    static NSString *const pixels[OVER_COUNT] = {@"fog_fragment", @"fog_fragment", @"grey_fragment", @"blur_fragment", @"restore_fragment", @"occlusion_fragment",
-                                                 @"occlusion_over_fragment", @"patch_fragment", @"outline_fragment", @"smaa_edges_fragment", @"smaa_weights_fragment",
+    static NSString *const pixels[OVER_COUNT] = {@"fog_fragment", @"fog_fragment", @"grey_fragment", @"blur_fragment", @"restore_fragment", @"restore_fragment", @"occlusion_fragment",
+                                                 @"occlusion_over_fragment", @"patch_fragment", @"patch_fragment", @"outline_fragment", @"outline_fragment", @"smaa_edges_fragment", @"smaa_weights_fragment",
                                                  @"smaa_blend_fragment", @"box_fragment", @"fold_fragment", nil};
     MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
     MTLRenderPipelineColorAttachmentDescriptor *a = d.colorAttachments[0];
@@ -148,11 +148,14 @@ id<MTLRenderPipelineState> over(Over which, int samples)
     case OCCLUSION_OVER: blending(a, one, rest, MTLBlendOperationAdd, true); break;
     case FOG_DARKEN: blending(a, MTLBlendFactorZero, MTLBlendFactorSourceAlpha, MTLBlendOperationAdd, true); break;
     case PATCH:
-    case OUTLINE: {
+    case PATCH_EDGES:
+    case OUTLINE:
+    case OUTLINE_EDGES: {
         blending(a, one, rest, MTLBlendOperationAdd, true);
         c = [MTLFunctionConstantValues new];
-        const bool by_samples = samples > 1;
+        const bool by_samples = samples > 1, edges = which == PATCH_EDGES || which == OUTLINE_EDGES;
         [c setConstantValue:&by_samples type:MTLDataTypeBool atIndex:12];
+        [c setConstantValue:&edges type:MTLDataTypeBool atIndex:13];
         break;
     }
     case RESTORE: d.depthAttachmentPixelFormat = DEPTH; break;

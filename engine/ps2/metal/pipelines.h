@@ -24,7 +24,7 @@ union Kind {
     uint32_t bits = 0;
 };
 
-enum Over { FOG, FOG_DARKEN, GREY, BLUR, RESTORE, OCCLUSION, OCCLUSION_OVER, PATCH, OUTLINE, SMAA_EDGES, SMAA_WEIGHTS, SMAA_BLEND, BOXES, FOLD, SHADOW_CASTER, OVER_COUNT };
+enum Over { FOG, FOG_DARKEN, GREY, BLUR, RESTORE, RESTORE_ALONE, OCCLUSION, OCCLUSION_OVER, PATCH, PATCH_EDGES, OUTLINE, OUTLINE_EDGES, SMAA_EDGES, SMAA_WEIGHTS, SMAA_BLEND, BOXES, FOLD, SHADOW_CASTER, OVER_COUNT };
 
 bool start();                                       // false: no device, or the shaders do not compile (said in the log)
 id<MTLDevice> device();

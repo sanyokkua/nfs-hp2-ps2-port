@@ -50,7 +50,9 @@ constant bool kGloss [[function_constant(8)]];
 constant int kShape [[function_constant(9)]];           // 0 strips and 2D, 1 the GPU's own particles, 2 the game's as sprites with a corner
 constant bool kBall [[function_constant(10)]];          // drawn as a ball of smoke
 constant bool kOwnMap [[function_constant(11)]];        // the showroom's sphere map: 32 bits with an alpha of its own
-constant bool kSamples [[function_constant(12)]];       // shadows by the samples
+constant bool kSamples [[function_constant(12)]];       // shadows on a picture of samples: once a pixel where they all lie on one surface,
+constant bool kEdges [[function_constant(13)]];         // and by the sample where they do not
+constant bool kEachSample = kSamples && kEdges;
 
 constant bool kReadsLight = kLit || kRoad || kPass == 2;
 constant bool kHasTexture = kTexel != 0;
@@ -210,6 +212,8 @@ static Strip particle(Vertex v, constant Draw &d, const device float4 *quads)
     return o;
 }
 
+// (discard_fragment() alone does not end a shader: what comes after it is still worked out, so each is a return)
+
 // ---- the strips ----
 vertex Strip strip_vertex(uint id [[vertex_id]], uint which [[instance_id]], const device Vertex *vertices [[buffer(0)]],
                           constant Draw *draws [[buffer(1)]], const device float4 *quads [[buffer(2)]])
@@ -363,7 +367,7 @@ static float4 strip_pixel(StripIn in, texture2d<float> tex, sampler filter, dept
             a = min(floor(c.a * t.a / 128.0), 255.0);
         }
     }
-    if (kAlphaTest && a <= 48.0) discard_fragment();
+    if (kAlphaTest && a <= 48.0) return discard_fragment(), float4(0);
     if (k16Bit) {
         rgb = floor(rgb / 8.0 + 1e-3) * 8.0;
         if (kFactor == 0 || kFactor == 4) a = 128.0;                // what is drawn there sets the alpha bit
@@ -499,7 +503,7 @@ fragment float4 occlusion_over_fragment(Whole in [[stage_in]], constant Cover &u
 {
     const int2 last = int2(depth.get_width(), depth.get_height()) - 1, most = int2(shade.get_width(), shade.get_height()) - 1;
     const float own = depth.read(uint2(in.at.xy));
-    if (own <= 0.0) discard_fragment();
+    if (own <= 0.0) return discard_fragment(), float4(0);
     const int2 base = int2(floor(in.at.xy / 2.0 - 0.5)) - 1;
     float sum = 0.0, weights = 0.0;
     for (int i = 0; i < 16; i++) {
@@ -509,7 +513,7 @@ fragment float4 occlusion_over_fragment(Whole in [[stage_in]], constant Cover &u
         sum += w * shade.read(uint2(q)).r, weights += w;
     }
     const float a = sum / weights * u.rect.y;
-    if (!(a > 0.004)) discard_fragment();
+    if (!(a > 0.004)) return discard_fragment(), float4(0);
     return float4(0, 0, 0, a);
 }
 
@@ -523,6 +527,21 @@ struct SceneDepth {
     {
         c = clamp(c, int2(0), size() - 1);
         return kSamples ? samples.read(uint2(c), sample) : flat.read(uint2(c));
+    }
+    // The pixel's depth; false: the pixel is not this pass's. On a plane the four samples' depths, which lie evenly round the
+    // middle, add up crosswise; two surfaces can do so by chance, but are further apart then
+    bool here(int2 c, thread float &d) const
+    {
+        d = at(c);
+        if (!kSamples) return true;
+        const int count = samples.get_num_samples();
+        float4 z = 0;
+        for (int i = 0; i < 4; i++) z[i] = samples.read(uint2(c), min(i, count - 1));
+        const float low = min(min(z.x, z.y), min(z.z, z.w)), high = max(max(z.x, z.y), max(z.z, z.w)), apart = high - low;
+        const bool one = apart <= high * 0.003 || (count == 4 && apart <= high * 0.03 && abs(z.x + z.w - z.y - z.z) <= apart * 0.05);
+        if (one == kEdges) return false;
+        if (one) d = count == 4 ? dot(z, 0.25) : (z.x + z.y) * 0.5;
+        return true;
     }
 };
 constant bool kNoSamples = !kSamples;
@@ -547,26 +566,30 @@ static float lies_flat(constant Cover &u, SceneDepth depth, int2 c)
 }
 fragment float4 patch_fragment(Whole in [[stage_in]], constant Cover &u [[buffer(0)]], depth2d<float> flat [[texture(0), function_constant(kNoSamples)]],
                                depth2d_ms<float> samples [[texture(2), function_constant(kSamples)]], texture2d<float> tex [[texture(1)]],
-                               uint sample [[sample_id, function_constant(kSamples)]])
+                               uint sample [[sample_id, function_constant(kEachSample)]])
 {
     SceneDepth depth;
-    if (kSamples) depth.samples = samples, depth.sample = sample; else depth.flat = flat;
-    const float3 p = place_of(u, in.at.xy, depth.at(int2(in.at.xy)));
-    if (!(all(p.xy >= 0.0) && all(p.xy <= 1.0) && p.z >= u.low && p.z <= u.high)) discard_fragment();
+    if (kSamples) depth.samples = samples, depth.sample = kEachSample ? sample : 0; else depth.flat = flat;
+    float d;
+    if (!depth.here(int2(in.at.xy), d)) return discard_fragment(), float4(0);
+    const float3 p = place_of(u, in.at.xy, d);
+    if (!(all(p.xy >= 0.0) && all(p.xy <= 1.0) && p.z >= u.low && p.z <= u.high)) return discard_fragment(), float4(0);
     const float4 t = tex.sample(smooth_clamp, p.xy, level(0));
     float a = min(t.a * (255.0 / 128.0) * u.colour.a, 1.0) * smoothstep(u.low, u.low + 0.3, p.z) * (1.0 - smoothstep(u.high - 0.05, u.high, p.z));
     if (a > 0.0 && u.rect.x > 0.0) a *= smoothstep(0.45, 0.75, lies_flat(u, depth, int2(in.at.xy)));
-    if (!(a > 0.0)) discard_fragment();
+    if (!(a > 0.0)) return discard_fragment(), float4(0);
     return float4(min(t.rgb * u.colour.rgb, 1.0) * a, a);
 }
 fragment float4 outline_fragment(Whole in [[stage_in]], constant Cover &u [[buffer(0)]], depth2d<float> flat [[texture(0), function_constant(kNoSamples)]],
                                  depth2d_ms<float> samples [[texture(2), function_constant(kSamples)]], depth2d<float> map [[texture(1)]],
-                                 uint sample [[sample_id, function_constant(kSamples)]])
+                                 uint sample [[sample_id, function_constant(kEachSample)]])
 {
     SceneDepth depth;
-    if (kSamples) depth.samples = samples, depth.sample = sample; else depth.flat = flat;
-    const float3 p = place_of(u, in.at.xy, depth.at(int2(in.at.xy)));
-    if (!(all(p.xy > 0.0) && all(p.xy < 1.0) && p.z > 0.0 && p.z < 1.75)) discard_fragment();
+    if (kSamples) depth.samples = samples, depth.sample = kEachSample ? sample : 0; else depth.flat = flat;
+    float d;
+    if (!depth.here(int2(in.at.xy), d)) return discard_fragment(), float4(0);
+    const float3 p = place_of(u, in.at.xy, d);
+    if (!(all(p.xy > 0.0) && all(p.xy < 1.0) && p.z > 0.0 && p.z < 1.75)) return discard_fragment(), float4(0);
     const float2 size = float2(map.get_width(), map.get_height());
     const float cell = 1.0 / u.texel;
     const int2 corner = int2(u.rect.xy * size + 0.5), last = int2(int(cell + 0.5) - 1), glass = int2(0, int(size.y) / 2);
@@ -584,7 +607,7 @@ fragment float4 outline_fragment(Whole in [[stage_in]], constant Cover &u [[buff
         }
         sum += far, found += 1.0;
     }
-    if (found <= 0.0) discard_fragment();
+    if (found <= 0.0) return discard_fragment(), float4(0);
     const float wide = clamp((p.z - sum / found) * u.colour.r, u.high, u.low);
 
     constexpr sampler four(filter::nearest, address::clamp_to_edge);
@@ -611,7 +634,7 @@ fragment float4 outline_fragment(Whole in [[stage_in]], constant Cover &u [[buff
     const float surface = plane ? mix(mix(a, b, w4.x), mix(c, e, w4.x), w4.y) : furthest > 0.0 ? furthest : most;
     if (!(p.z > surface + 0.0012)) body = 0.0;
     const float shade = u.colour.a * (body + 0.6 * tint) / float(kDiscTaps) * (1.0 - smoothstep(1.0, 1.75, p.z));
-    if (!(shade > 0.0)) discard_fragment();
+    if (!(shade > 0.0)) return discard_fragment(), float4(0);
     return float4(0, 0, 0, shade);
 }
 

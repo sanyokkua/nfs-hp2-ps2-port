@@ -2,7 +2,7 @@
 // Copyright (c) 2026 sanyokkua and contributors
 //
 // A frame of the game's drawn with Metal and shown (docs/clean-room/P5a-picture.md). On the renderer's thread but for the few functions
-// marked. Up to three pictures are with the GPU at once; what changes from picture to picture lies in a slot of its own, and all of it is
+// marked. Up to two pictures are with the GPU at once; what changes from picture to picture lies in a slot of its own, and all of it is
 // written straight into memory the GPU reads.
 #import "pipelines.h"
 #import <QuartzCore/QuartzCore.h>
@@ -66,7 +66,7 @@ struct Box {
 };
 static_assert(sizeof(Draw) == 112 && sizeof(Cover) == 160 && sizeof(Finish) == 64 && sizeof(NativeVertex) == 32 && sizeof(NativeLight) == 352, "as picture.metal has them");
 
-constexpr int PICTURES = 3;                             // with the GPU at once
+constexpr int PICTURES = 2;                             // with the GPU at once: one being drawn, one being made. More would only add delay
 constexpr int CELLS_ACROSS = 8, CELLS_DOWN = 4;         // the shadow map's cars; its lower half has their glass
 constexpr uint32_t PARTICLE = 0x10000, SPRITE = 0x40000;        // NativeDraw::flags
 constexpr size_t CACHE_START = 8u << 20, CACHE_MOST = 32u << 20;     // the strips' vertices: 256 MB, up to 1 GB; memory is taken as it fills
@@ -285,6 +285,64 @@ id<MTLTexture> image_of(const NativeTexture *n)
 }
 
 // ---- one picture ----
+// HP2_GPUPARTS=1, for tests: the GPU's time by the kind of pass, in the log every two seconds
+class Parts {
+public:
+    static bool on()
+    {
+        static const bool asked = getenv("HP2_GPUPARTS") != nullptr;
+        return asked;
+    }
+    void watch(MTLRenderPassDescriptor *pass, const char *name)
+    {
+        if (!on() || names_.size() >= MOST) return;
+        if (!samples_) {
+            MTLCounterSampleBufferDescriptor *d = [MTLCounterSampleBufferDescriptor new];
+            for (id<MTLCounterSet> set in gpu::device().counterSets)
+                if ([set.name isEqualToString:MTLCommonCounterSetTimestamp]) d.counterSet = set;
+            d.storageMode = MTLStorageModeShared;
+            d.sampleCount = MOST * 4;
+            samples_ = [gpu::device() newCounterSampleBufferWithDescriptor:d error:nil];
+            if (!samples_) return;
+        }
+        const NSUInteger i = names_.size() * 4;
+        MTLRenderPassSampleBufferAttachmentDescriptor *a = pass.sampleBufferAttachments[0];
+        a.sampleBuffer = samples_;
+        a.startOfVertexSampleIndex = i, a.endOfVertexSampleIndex = i + 1, a.startOfFragmentSampleIndex = i + 2, a.endOfFragmentSampleIndex = i + 3;
+        names_.push_back(name);
+    }
+    void collect()                                      // when the GPU is done with the slot
+    {
+        static std::vector<std::pair<std::string, double>> sums;
+        static int pictures;
+        static double since = seconds();
+        if (!samples_ || names_.empty()) return;
+        NSData *data = [samples_ resolveCounterRange:NSMakeRange(0, names_.size() * 4)];
+        const MTLCounterResultTimestamp *t = (const MTLCounterResultTimestamp *)data.bytes;
+        for (size_t i = 0; t && i < names_.size(); i++, t += 4)
+            for (int half = 0; half < 2; half++) {
+                const std::string name = std::string(names_[i]) + (half ? "" : " (vertices)");
+                const auto known = std::find_if(sums.begin(), sums.end(), [&](const auto &x) { return x.first == name; });
+                const double ms = (double)(t[half * 2 + 1].timestamp - t[half * 2].timestamp) * 1e-6;
+                if (ms < 0 || ms > 1000) continue;
+                if (known == sums.end()) sums.push_back({name, ms});
+                else known->second += ms;
+            }
+        names_.clear();
+        pictures++;
+        if (seconds() - since < 2) return;
+        fprintf(stderr, "gpu parts, ms a picture:");
+        for (const auto &x : sums) fprintf(stderr, " %s %.2f,", x.first.c_str(), x.second / pictures);
+        fprintf(stderr, " %d pictures\n", pictures);
+        sums.clear(), pictures = 0, since = seconds();
+    }
+
+private:
+    static constexpr size_t MOST = 48;
+    id<MTLCounterSampleBuffer> samples_;
+    std::vector<const char *> names_;
+} g_parts[PICTURES];
+
 class Painter {
 public:
     Painter(const NativeFrame &frame, Slot &slot, id<MTLCommandBuffer> commands, float when, bool last)
@@ -314,7 +372,7 @@ private:
     Place place_;
     uint32_t cache_;                                    // vertices from here on are the frame's own
     id<MTLRenderCommandEncoder> enc = nil;
-    bool balls_ = false;                                // the copy of the depth is there: sprites are drawn as balls
+    bool balls_ = false;                                // there is a depth to read: sprites are drawn as balls
     id<MTLTexture> smoothed_;
 
     // what the encoder has already
@@ -323,8 +381,9 @@ private:
     id<MTLTexture> image_;
     id<MTLSamplerState> sampler_;
 
-    void begin(MTLRenderPassDescriptor *pass)
+    void begin(MTLRenderPassDescriptor *pass, const char *name)
     {
+        if (Parts::on()) g_parts[&s - g_slots].watch(pass, name);
         enc = [cb renderCommandEncoderWithDescriptor:pass];
         pipeline_ = nil, depth_ = nil, image_ = nil, sampler_ = nil;
     }
@@ -333,9 +392,9 @@ private:
         [enc endEncoding];
         enc = nil;
     }
-    void begin_strips(MTLRenderPassDescriptor *pass)
+    void begin_strips(MTLRenderPassDescriptor *pass, const char *name)
     {
-        begin(pass);
+        begin(pass, name);
         [enc setDepthClipMode:MTLDepthClipModeClamp];
         [enc setVertexBuffer:s.draws offset:0 atIndex:1];
         [enc setVertexBuffer:s.lights offset:0 atIndex:2];
@@ -496,7 +555,7 @@ private:
         p.depthAttachment.loadAction = MTLLoadActionClear;
         p.depthAttachment.clearDepth = 0;
         p.depthAttachment.storeAction = MTLStoreActionStore;
-        begin_strips(p);
+        begin_strips(p, "shadow map");
         state(gpu::over(gpu::SHADOW_CASTER), gpu::depth_state(true, true));     // the furthest along the sun's ray stays
         for (const NativeShadowCaster &c : f.casters) {
             if (c.draw >= f.draws.size() || c.cell >= CELLS_ACROSS * CELLS_DOWN || !f.draws[c.draw].count) continue;
@@ -520,16 +579,16 @@ private:
         const size_t shadows_at = shaded ? std::min<size_t>(f.rvm_shadow_at, f.draws.size()) : f.draws.size();
         MTLRenderPassDescriptor *p = into(t.mirror, MTLLoadActionClear, t.mirror_depth, shaded);
         p.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 128 / 255.0);
-        begin_strips(p);
+        begin_strips(p, "mirror");
         strips(7, w, h, 0, shadows_at);
         end();
         g_mirror_ready = true;
         if (!shaded) return;
-        begin(into(t.mirror, MTLLoadActionLoad));
+        begin(into(t.mirror, MTLLoadActionLoad), "mirror");
         shadows(7, w, h, t.mirror_depth, nil);
         end();
         if (shadows_at < f.draws.size()) {
-            begin_strips(into(t.mirror, MTLLoadActionLoad, t.mirror_depth));
+            begin_strips(into(t.mirror, MTLLoadActionLoad, t.mirror_depth), "mirror");
             strips(7, w, h, shadows_at, f.draws.size());
             end();
         }
@@ -543,14 +602,14 @@ private:
             MTLRenderPassDescriptor *p = into(t.env[i], MTLLoadActionClear, t.env_depth);
             const double grey = ((96 + 16 * i) & 0xf8) / 255.0;
             p.colorAttachments[0].clearColor = MTLClearColorMake(grey, grey, grey, 0);      // the alpha bit clear: not drawn
-            begin_strips(p);
+            begin_strips(p, "reflections");
             strips(8 + i, size, size, 0, f.draws.size());
             end();
         }
         if (g_sphere_ready && std::none_of(drawn, drawn + 6, [](bool x) { return x; })) return;
         // each view over the map as the one before left it; the tile's own colour is that map, so one pass does for all
         MTLRenderPassDescriptor *p = into(t.sphere, g_sphere_ready ? MTLLoadActionLoad : MTLLoadActionClear);
-        begin(p);
+        begin(p, "sphere map");
         [enc setRenderPipelineState:pipeline_ = gpu::over(gpu::FOLD)];
         const int linear = f.env_linear;
         [enc setFragmentBytes:&linear length:4 atIndex:0];
@@ -577,92 +636,116 @@ private:
     }
 
     // ---- the picture, cut where something is laid over it ----
+    // A pass that ends and begins again moves the picture out of the GPU's tiles and back, four times as much with MSAA: so as few as can be.
     struct Cut {
         size_t at;
-        const NativeFx *fx;                             // null: the copy of the depth for the soft sprites
+        const NativeFx *fx;                             // null: from here on the soft sprites need the depth to read
     };
     bool by_samples(const NativeFx *fx) const { return t.samples > 1 && fx && fx->kind == FX_SHADOW; }
-    // strips into the picture: the first pass clears it, the later ones go on. next: what comes after, for what has to be kept
-    void picture_pass(bool first, bool restore, const Cut *next)
+    bool on_resolved(const NativeFx *fx) const { return fx && !by_samples(fx); }
+
+    // With MSAA the picture is in its samples, and resolved for what is laid over it whole; which of the two has what was drawn last
+    enum { BOTH, SAMPLES, RESOLVED } newest_ = BOTH;
+    void restore(bool with_depth)                       // the resolved picture into its samples, in the pass that is open
     {
+        [enc setRenderPipelineState:pipeline_ = gpu::over(with_depth ? gpu::RESTORE : gpu::RESTORE_ALONE, t.samples)];
+        if (with_depth) [enc setDepthStencilState:depth_ = gpu::depth_state(false, false)];
+        [enc setFragmentTexture:image_ = t.colour[g_now] atIndex:0];
+        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    }
+    // The strips from..to into the picture. next: what comes after
+    void picture_pass(bool first, size_t from, size_t to, const Cut *next)
+    {
+        const bool writes_depth = first || std::any_of(f.draws.begin() + from, f.draws.begin() + to, [&](const NativeDraw &d) { return d.count && d.depth_write && on(d, 1); });
+        const bool depth_later = next || (last_ && !f.depth_rects.empty());
         MTLRenderPassDescriptor *p = into(t.colour[g_now], first ? MTLLoadActionClear : MTLLoadActionLoad, t.depth, true);
         MTLRenderPassColorAttachmentDescriptor *c = p.colorAttachments[0];
         c.clearColor = MTLClearColorMake(0, 0, 0, 128 / 255.0);
-        const bool depth_later = next || (last_ && !f.depth_rects.empty());
         p.depthAttachment.storeAction = depth_later ? MTLStoreActionStore : MTLStoreActionDontCare;
-        id<MTLTexture> drawn = nil;
+        const bool put_back = t.samples > 1 && newest_ == RESOLVED;
+        const int drawn = g_now;
         if (t.samples > 1) {
-            if (restore) {                              // an effect went over the resolved picture: from there into the samples, resolved into another
-                drawn = t.colour[g_now];
-                g_now = unused_colour();
-                c.loadAction = MTLLoadActionDontCare;
+            c.texture = t.colour_ms;
+            if (put_back) c.loadAction = MTLLoadActionDontCare;
+            if (next && !on_resolved(next->fx)) {
+                c.storeAction = MTLStoreActionStore;
+            } else {
+                if (put_back) g_now = unused_colour();
+                c.resolveTexture = t.colour[g_now];
+                c.storeAction = MTLStoreActionMultisampleResolve;
             }
-            c.texture = t.colour_ms, c.resolveTexture = t.colour[g_now];
-            c.storeAction = next && (!next->fx || by_samples(next->fx)) ? MTLStoreActionStoreAndMultisampleResolve : MTLStoreActionMultisampleResolve;
             p.depthAttachment.texture = t.depth_ms;
-            if (depth_later) {
+            if (depth_later && writes_depth) {
                 p.depthAttachment.resolveTexture = t.depth;
                 p.depthAttachment.depthResolveFilter = MTLMultisampleDepthResolveFilterSample0;
                 p.depthAttachment.storeAction = next ? MTLStoreActionStoreAndMultisampleResolve : MTLStoreActionMultisampleResolve;
             }
         }
-        begin_strips(p);
-        if (drawn) {
-            state(gpu::over(gpu::RESTORE, t.samples), gpu::depth_state(false, false));
-            [enc setFragmentTexture:drawn atIndex:0];
-            [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+        begin_strips(p, first ? "scene" : "scene again");
+        if (put_back) {
+            const int now = g_now;
+            g_now = drawn;
+            restore(true);
+            g_now = now;
         }
-        if (balls_) [enc setFragmentTexture:t.depth_seen atIndex:1];
+        newest_ = c.storeAction == MTLStoreActionStore ? SAMPLES : RESOLVED;
+        if (balls_) [enc setFragmentTexture:t.samples > 1 ? t.depth : t.depth_seen atIndex:1];
+        strips(1, t.size.w, t.size.h, from, to);
+        end();
     }
     void main_view()
     {
         std::vector<Cut> cuts;
         for (const NativeFx &x : f.fx)
-            if (cuts.empty() || x.at >= cuts.back().at) cuts.push_back({x.at, &x});
+            if (cuts.empty() || x.at >= cuts.back().at) cuts.push_back({std::min<size_t>(x.at, f.draws.size()), &x});
         for (size_t i = 0; i < f.draws.size(); i++) {
             const NativeDraw &d = f.draws[i];
             if (!d.count || !(d.flags & (PARTICLE | SPRITE)) || d.target > 4 || d.depth_write || d.blend == NB_OPAQUE) continue;
-            cuts.insert(std::find_if(cuts.begin(), cuts.end(), [&](const Cut &c) { return c.at > i; }), {i, nullptr});
+            const auto after = std::find_if(cuts.begin(), cuts.end(), [&](const Cut &c) { return c.at > i; });
+            // back to where the picture is cut anyway, if nothing has written depth since
+            size_t at = i;
+            if (after != cuts.begin()) {
+                const size_t before = (after - 1)->at;
+                if (std::none_of(f.draws.begin() + before, f.draws.begin() + i, [&](const NativeDraw &x) { return x.count && x.depth_write && on(x, 1); })) at = before;
+            }
+            cuts.insert(after, {at, nullptr});
             break;
         }
-        size_t at = 0;
-        bool started = false, restore = false;
         const auto draws_in = [&](size_t from, size_t to) {
-            for (size_t i = from; i < std::min(to, f.draws.size()); i++)
-                if (f.draws[i].count && on(f.draws[i], 1)) return true;
-            return false;
+            return std::any_of(f.draws.begin() + from, f.draws.begin() + to, [&](const NativeDraw &d) { return d.count && on(d, 1); });
         };
+        size_t at = 0;
+        bool first = true;
         for (size_t c = 0; c <= cuts.size(); c++) {
             const Cut *const cut = c < cuts.size() ? &cuts[c] : nullptr;
             const size_t stop = cut ? cut->at : f.draws.size();
-            // nothing between two effects: the one goes on where the other ended
-            if (!started || draws_in(at, stop) || (restore && by_samples(cut ? cut->fx : nullptr))) {
+            // nothing between two effects: the one goes on where the other ended, unless it needs what only the samples have
+            if (first || draws_in(at, stop) || (newest_ == SAMPLES && (!cut || on_resolved(cut->fx)))) {
                 if (enc) end();
-                picture_pass(!started, restore, cut);
-                strips(1, t.size.w, t.size.h, at, stop);
-                end();
-                started = true, restore = false;
+                picture_pass(first, at, stop, cut);
+                first = false;
             }
             at = stop;
             if (!cut) break;
             if (!cut->fx) {
                 if (enc) end();
-                copy_depth();
+                if (t.samples == 1) copy_depth();
+                balls_ = true;
             } else if (by_samples(cut->fx)) {
                 if (enc) end();
-                MTLRenderPassDescriptor *p = into(t.colour_ms, MTLLoadActionLoad);
-                begin(p);
+                const bool put_back = newest_ == RESOLVED;
+                begin(into(t.colour_ms, put_back ? MTLLoadActionDontCare : MTLLoadActionLoad), "shadows");
+                if (put_back) restore(false);
                 shadows(cut->fx->target, t.size.w, t.size.h, nil, t.depth_ms);
                 end();
-                stale_ = true;
+                newest_ = SAMPLES;
             } else {
                 effect(*cut->fx);
-                restore = t.samples > 1;
+                newest_ = RESOLVED;
             }
         }
         if (enc) end();
     }
-    bool stale_ = false;
 
     void copy_depth()
     {
@@ -670,11 +753,10 @@ private:
         id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
         [blit copyFromTexture:t.depth toTexture:t.depth_seen];
         [blit endEncoding];
-        balls_ = true;
     }
     void over_picture()                                 // a pass for effects over the resolved picture, the depth being read
     {
-        if (!enc) begin(into(t.colour[g_now], MTLLoadActionLoad));
+        if (!enc) begin(into(t.colour[g_now], MTLLoadActionLoad), "effects");
     }
     void effect(const NativeFx &x)
     {
@@ -695,7 +777,7 @@ private:
             u.rect[0] = settings.occlusion_reach * 0.01f, u.rect[1] = settings.occlusion_strength * 0.01f;
             if (!t.shade) t.shade = target(MTLPixelFormatR8Unorm, (t.size.w + 1) / 2, (t.size.h + 1) / 2);
             if (enc) end();
-            begin(into(t.shade, MTLLoadActionClear));
+            begin(into(t.shade, MTLLoadActionClear), "occlusion");
             [enc setScissorRect:cut(rect[0] / 2, rect[1] / 2, rect[2] / 2 + 0.999f, rect[3] / 2 + 0.999f, (int)t.shade.width, (int)t.shade.height)];
             [enc setFragmentBytes:&u length:sizeof u atIndex:0];
             [enc setFragmentTexture:t.depth atIndex:0];
@@ -762,6 +844,7 @@ private:
             [enc setFragmentTexture:samples ? samples : depth atIndex:samples ? 2 : 0];
             [enc setFragmentTexture:other atIndex:1];
             whole(gpu::over(x.kind == 1 ? gpu::OUTLINE : gpu::PATCH, samples ? t.samples : 1));
+            if (samples) whole(gpu::over(x.kind == 1 ? gpu::OUTLINE_EDGES : gpu::PATCH_EDGES, t.samples));
         }
     }
 
@@ -796,18 +879,18 @@ private:
         if (settings.aa_mode != 2) return t.colour[g_now];
         gpu::smaa_size(t.size.w, t.size.h, settings.aa_level >= 4);
         if (!t.edges) t.edges = target(MTLPixelFormatRG8Unorm, t.size.w, t.size.h), t.weights = target(MTLPixelFormatRGBA8Unorm, t.size.w, t.size.h);
-        begin(into(t.edges, MTLLoadActionClear));
+        begin(into(t.edges, MTLLoadActionClear), "smaa");
         [enc setFragmentTexture:t.colour[g_now] atIndex:0];
         whole(gpu::over(gpu::SMAA_EDGES));
         end();
-        begin(into(t.weights, MTLLoadActionClear));
+        begin(into(t.weights, MTLLoadActionClear), "smaa");
         [enc setFragmentTexture:t.edges atIndex:0];
         [enc setFragmentTexture:gpu::smaa_area() atIndex:1];
         [enc setFragmentTexture:gpu::smaa_search() atIndex:2];
         whole(gpu::over(gpu::SMAA_WEIGHTS));
         end();
         const int to = unused_colour();
-        begin(into(t.colour[to], MTLLoadActionDontCare));
+        begin(into(t.colour[to], MTLLoadActionDontCare), "smaa");
         [enc setFragmentTexture:t.colour[g_now] atIndex:0];
         [enc setFragmentTexture:t.weights atIndex:1];
         whole(gpu::over(gpu::SMAA_BLEND));
@@ -868,7 +951,7 @@ void Painter::finish(id<MTLTexture> to, const Rect &box, bool with_notes)
     const bool scaled = box.w != (int)u.from[2] || box.h != rows, graded = settings.brightness || settings.contrast != 100 || settings.gamma != 100;
     MTLRenderPassDescriptor *p = into(to, MTLLoadActionClear);
     p.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
-    begin(p);
+    begin(p, "window");
     [enc setScissorRect:cut(box.x, box.y, box.x + box.w, box.y + box.h, (int)to.width, (int)to.height)];
     [enc setFragmentBytes:&u length:sizeof u atIndex:0];
     [enc setFragmentTexture:smoothed_ atIndex:0];
@@ -939,7 +1022,7 @@ std::string shot_wanted(bool asked)
 // ---- what the log and the tests are told ----
 struct Times {
     std::mutex mutex;
-    double gpu = 0, gpu_most = 0, gpu_last = 0;         // ms, from the pictures' completion
+    double gpu = 0, gpu_most = 0, gpu_last = 0, gpu_end = 0;       // ms, from the pictures' completion
     int gpu_n = 0;
     double game = 0, lists = 0, wait = 0, record = 0, longest = 0;
     int made = 0, shown = 0;
@@ -1039,6 +1122,7 @@ void draw_one(const NativeFrame &f, float when, bool last)
         dispatch_semaphore_wait(g_free, DISPATCH_TIME_FOREVER);
         const double free = seconds();
         Slot &s = g_slots[++g_picture % PICTURES];
+        if (Parts::on()) g_parts[&s - g_slots].collect();
         room(s.vertices, f.vertices.size() * sizeof(NativeVertex));
         if (!f.vertices.empty()) memcpy(s.vertices.contents, f.vertices.data(), f.vertices.size() * sizeof(NativeVertex));
         room(s.lights, f.lights.size() * sizeof(NativeLight));
@@ -1088,9 +1172,11 @@ void draw_one(const NativeFrame &f, float when, bool last)
             [cb presentDrawable:drawable];
         }
         [cb addCompletedHandler:^(id<MTLCommandBuffer> c) {
-            const double ms = (c.GPUEndTime - c.GPUStartTime) * 1000;
             {
                 std::lock_guard<std::mutex> hold(g_times.mutex);
+                // its own time: two pictures' work overlaps, and what the one before still had counts as that one's
+                const double ms = (c.GPUEndTime - std::max(c.GPUStartTime, g_times.gpu_end)) * 1000;
+                g_times.gpu_end = c.GPUEndTime;
                 g_times.gpu += ms, g_times.gpu_last = ms, g_times.gpu_n++;
                 g_times.gpu_most = std::max(g_times.gpu_most, ms);
             }

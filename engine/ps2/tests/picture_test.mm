@@ -86,7 +86,7 @@ static void shaders()
             }
         gpu::smaa_size(1280, 720, true);
         for (int o = 0; o < gpu::OVER_COUNT; o++) CHECK(gpu::over((gpu::Over)o) != nil);
-        for (gpu::Over o : {gpu::PATCH, gpu::OUTLINE, gpu::RESTORE}) CHECK(gpu::over(o, 4) != nil);
+        for (gpu::Over o : {gpu::PATCH, gpu::PATCH_EDGES, gpu::OUTLINE, gpu::OUTLINE_EDGES, gpu::RESTORE, gpu::RESTORE_ALONE}) CHECK(gpu::over(o, 4) != nil);
         for (int i = 0; i < 8; i++) CHECK(gpu::finish(i & 1, i & 2, i & 4) != nil);
     }
 }
