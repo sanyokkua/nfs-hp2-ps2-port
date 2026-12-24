@@ -9,7 +9,10 @@
 // frame (settings_key) and the game where it needs them. What calls into the game or writes its memory (the language, the cheats)
 // is handed to the game's thread (pc_game_job), which runs it at the frontend's next frame.
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -21,6 +24,8 @@
 #include "overlay.h"
 #include "host_mac.h"
 #include "key_sync.h"
+
+extern FILE *g_hle_log;
 
 namespace
 {
@@ -592,6 +597,33 @@ extern "C" const OverlayRow *overlay_game_rows(int *count)
     if (g_table.empty()) build();
     *count = (int)g_table.size();
     return g_table.data();
+}
+
+// A test's way to change settings while the game runs, by the rows themselves: HP2_SETSCRIPT="<seconds>:<row>=<choice>;..." (the choice's
+// number, from 0). Each change is a line in the log, so that a setting's cost and effect are measured in one race.
+void set_script_tick(void)
+{
+    struct Change { double at; std::string row; int choice; };
+    static std::vector<Change> script = [] {
+        std::vector<Change> v;
+        std::stringstream all(getenv("HP2_SETSCRIPT") ? getenv("HP2_SETSCRIPT") : "");
+        for (std::string one; std::getline(all, one, ';');) {
+            const size_t colon = one.find(':'), equal = one.rfind('=');
+            if (colon != std::string::npos && equal != std::string::npos && equal > colon)
+                v.push_back({atof(one.c_str()), one.substr(colon + 1, equal - colon - 1), atoi(one.c_str() + equal + 1)});
+        }
+        return v;
+    }();
+    static size_t next = 0;
+    static const auto start = std::chrono::steady_clock::now();
+    while (next < script.size() && std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() >= script[next].at) {
+        const Change &c = script[next++];
+        int n = 0, found = 0;
+        const OverlayRow *rows = overlay_game_rows(&n);
+        for (int i = 0; i < n; i++)
+            if (c.row == rows[i].label && rows[i].set && c.choice >= 0 && c.choice < rows[i].n) { rows[i].set(c.choice); found = 1; }
+        fprintf(g_hle_log, "setting: %s = %d%s\n", c.row.c_str(), c.choice, found ? "" : " (no such row or choice)");
+    }
 }
 
 extern "C" const OverlayGameInfo *overlay_game_info(void)

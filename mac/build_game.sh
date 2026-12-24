@@ -16,10 +16,10 @@ translate() {      # <game folder> <work>
   local game="$1" src="$2/src" gen="$2/src/engine/work/recomp/gen"
   [ ! -f "$gen/.done" ] || return 0
   echo "PROGRESS 5 Translating the game's program to C++"
-  rm -rf "$src" && mkdir -p "$2" && cp -R "$KIT/build" "$src"          # gen.py writes beside itself: a copy
-  /usr/bin/python3 -I "$src/engine/tools/recomp/gen.py" --elf "$game/data/SLUS_203.62" >&2 || die "The game's program could not be translated."
+  rm -rf "$src" && mkdir -p "$2" && cp -R "$KIT/build" "$src"          # a copy: the translated program goes beside the sources
+  /usr/bin/python3 -I "$src/engine/ps2/translate/ee.py" --elf "$game/data/SLUS_203.62" --game "$src/games/hp2/program.txt" --out "$gen" >&2 || die "The game's program could not be translated."
   echo "PROGRESS 80 Translating the sound driver"
-  /usr/bin/python3 -I "$src/engine/tools/recomp/gen_iop.py" --irx "$game/NFSHP2/IRX253/STREAM.IRX" >&2 || die "The sound driver could not be translated."
+  /usr/bin/python3 -I "$src/engine/ps2/translate/iop.py" --irx "$game/NFSHP2/IRX253/STREAM.IRX" --out "$gen" >&2 || die "The sound driver could not be translated."
   touch "$gen/.done"
 }
 
@@ -47,7 +47,7 @@ compile() {        # <libs> <work> <out>
   printf '%s\n' -isysroot "$sdk" -std=c++17 -arch arm64 -mmacosx-version-min=15.0 -w -fno-strict-aliasing -ffp-contract=off \
     -include "$src/engine/src/mac/web/compat_posix.h" -DHP2_HOST_MAIN '-DOVERLAY_PREFIX="HP2"' \
     "-DOVERLAY_PORT_VERSION=\"$(head -1 "$src/VERSION")\"" -DIMGUI_IMPL_VULKAN_NO_PROTOTYPES \
-    "-I$src/engine/src/mac" "-I$src/engine/src/mac/web" "-I$src/engine/recomp/runtime" "-I$src/engine/work/recomp/gen" \
+    "-I$src/engine/src/mac" "-I$src/engine/src/mac/web" "-I$src/engine/recomp/runtime" "-I$src/engine/ps2" "-I$src/engine/work/recomp/gen" \
     "-I$src/shaders" "-I$src/include" "-I$src/overlay" "-I$src/overlay/third_party/imgui" "-I$src/overlay/third_party/imgui/backends" \
     "-I$src/games/hp2" "-I$OBJ/generated" > "$OBJ/flags.txt"
   : > "$OBJ/jobs.txt"; : > "$OBJ/compile.log"

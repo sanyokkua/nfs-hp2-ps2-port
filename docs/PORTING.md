@@ -67,7 +67,7 @@ Upstream rewrote the menus for the PC: a nine-row Options with its own pages, Ma
 Display and the DualShock pictures gone, a PC Profiles screen, a centred pause menu. The user wants the PS2's look, with every
 extra in the overlay that the other ports have.
 - **One switch:** `pc_ps2_menus()` (`pcmenu.cpp`, on unless `HP2_PC_MENUS=1`). Every upstream menu edit is a `hook` in
-  `hle_names.txt` or a change made to the screens in memory as `FRONTB` loads (`port_edits`), so off means the hook calls the
+  `games/hp2/program.txt` or a change made to the screens in memory as `FRONTB` loads (`port_edits`), so off means the hook calls the
   game's own function. Off: the Options rewrite and its pages, Audio's Master Volume, the Back/Delete hints, the HUD rename and
   Calibrate's removal, the controller pictures, the pause menu's centring, the forced language screen and the Options help-line
   texts (`kText` 100004, 100021-100026), the Cheat Menu's F8 pages. Kept: the main menu's **Exit** row (user's choice), the

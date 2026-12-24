@@ -22,7 +22,7 @@ causes and evidence). Method and platform notes: the porting kit (https://github
 - `tools/deps.sh`, `tools/install_disc.sh <iso>`, `tools/build_release.sh`; `tools/play.sh` plays it in its own player folder.
 - Tests: `ctest --test-dir build/release`, `for t in tests/test_*.py; do python3 $t; done`, `installer/test.sh`,
   `tools/demo_check.sh build/release/hp2_headless` (about 4 minutes; after every change to `engine/`).
-- A new hook is a line in `engine/recomp/runtime/hle_names.txt`, then `tools/gen.sh`.
+- A new hook is a line in `games/hp2/program.txt` (name and address), then `tools/gen.sh`.
 - DMG: `tools/make_dmg.sh` (from a clean tree), checked by `tests/dmg_no_game_code.sh`. Before a push: `tools/publish_check.sh`.
 
 ## Rules

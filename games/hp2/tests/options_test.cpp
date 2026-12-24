@@ -34,6 +34,7 @@ int host_refresh_hz() { return 120; }
 void pc_game_job(std::function<void()> f) { g_jobs++; f(); }
 bool pc_cheats_on(int s) { return g_cheats[s]; }
 static int g_eggs[9];
+FILE *g_hle_log = stderr;
 bool pc_cheat_on(int entry) { return g_eggs[entry] != 0; }
 void pc_cheat_set(int entry, bool on) { g_eggs[entry] = on; }
 void pc_cheats_set(int s, bool on) { g_cheats[s] = on; }

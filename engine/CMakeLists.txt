@@ -38,7 +38,7 @@ list(TRANSFORM RT_COMMON PREPEND ${REPO}/)
 
 # EE floats: the runtime models the EE's rounding itself; the host must not fuse a*b+c (arm64 clang does by default)
 set(HP2_FLAGS -w -fno-strict-aliasing -ffp-contract=off -include ${MAC}/web/compat_posix.h)
-set(HP2_INCLUDES ${MAC} ${MAC}/web ${RT} ${GEN})
+set(HP2_INCLUDES ${MAC} ${MAC}/web ${RT} ${REPO}/engine/ps2 ${GEN})
 set_source_files_properties(${RT}/native_movie.cpp PROPERTIES COMPILE_OPTIONS -fwrapv)
 # the generated code: big, flat functions; -O1 keeps the compile in minutes (as the reference builds)
 set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS -O1)

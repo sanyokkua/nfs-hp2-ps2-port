@@ -288,6 +288,7 @@ int main(int, char **)
             }
         } while (SDL_PollEvent(&e));
         overlay_main_tick();
+        set_script_tick();
         key_sync();
         const bool now_blocked = overlay_input_blocked() != 0;
         if (now_blocked && !blocked) keys_release(in);
