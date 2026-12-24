@@ -329,7 +329,7 @@ void pad_defaults()
 }
 void key_defaults() { settings.keys[0] = DEFAULT_KEYS[0]; save(); }
 
-// The two zone cameras' keys (no button of the pad's own, so not in the controls table; key_sync.cpp has the rest): a fixed list of the keys the Mac's keyboard gives (host_sdl.cpp's vk_of), by key_label's names.
+// The two zone cameras' keys (no button of the pad's own, so not in the controls table; key_sync.cpp has the rest): a fixed list of the keys the Mac's keyboard gives (window.cpp has their numbers), by key_label's names.
 // Esc pauses, F1 is this menu, Cmd is the Mac's: not among them.
 std::vector<int> g_key_vk;
 const char *const *key_labels()
@@ -460,10 +460,11 @@ void build()
     row(OV_GRAPHICS, "Render Scale", {"How finely the picture is drawn. 100% is the resolution; above it the picture is drawn larger, then scaled "
         "down.", "Everything the game draws, at once.", "Above 100% costs the graphics chip more; below it is faster and softer."},
         range_labels(20, 200, 20, fmt_pct), 10, 4, get_scale, set_scale);
-    row(OV_GRAPHICS, "VSync", {"Each frame waits for the screen.", "On: no torn pictures. It changes at once.", "Off shows frames sooner, and they can tear."},
+    row(OV_GRAPHICS, "VSync", {"Each picture waits for the screen, so there are never more than it can show.", "Off lets Show FPS go above your screen's rate, at once.",
+        "Off: in fullscreen pictures can tear, and those above the screen's rate are work for nothing."},
         CHOICES(k_onoff_vsync), 1, get_vsync, set_vsync);
     row(OV_GRAPHICS, "Frame Rate", {"How many pictures a second a race has. The PS2 had 30.", "Races change at once. The menus run at 60.",
-        "Above 60 the game still runs at 60, with pictures drawn in between. More pictures need a faster Mac."},
+        "With VSync on it stops at your screen's own rate. Above 60 the game still runs at 60, with pictures drawn in between."},
         CHOICES(k_rates), 0, get_rate, set_rate);
     row(OV_GRAPHICS, "Show FPS", {"Two numbers in a corner: the pictures shown each second, and the slowest picture of that second in milliseconds.",
         "Green from 29, yellow from 24, red below. At 60 the slowest should be about 17 ms.", "None."}, CHOICES(k_onoff), 0, get_fps, set_fps);

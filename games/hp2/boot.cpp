@@ -48,7 +48,7 @@ static int stop(const char *why)
 }
 
 #ifdef HP2_HOST_MAIN
-int hp2_game_main()                 // the window has the process's first thread, and has read the settings (host_sdl.cpp)
+int hp2_game_main()                 // the window has the process's first thread, and has read the settings (window.cpp)
 #else
 int main()
 #endif

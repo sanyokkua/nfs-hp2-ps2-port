@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The two pads as the game reads them; the port answers (games/hp2/controls.cpp). The game's thread.
+// The two pads as the game reads them; the port answers (games/<id>/controls.cpp). The game's thread.
 #pragma once
 #include "ps2.h"
 

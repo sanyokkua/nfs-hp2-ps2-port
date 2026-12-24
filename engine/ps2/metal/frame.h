@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // A frame of the game as the renderer gets it: what to draw, in order, with nothing of the game's memory in it. The game's thread makes it
-// (games/hp2/draw), the renderer's draws it (picture.mm). Places are GS pixels, colours have the GS's bytes (128 is one).
+// (games/<id>/draw), the renderer's draws it (picture.mm). Places are GS pixels, colours have the GS's bytes (128 is one).
 #pragma once
 #include <atomic>
 #include <cstdint>
