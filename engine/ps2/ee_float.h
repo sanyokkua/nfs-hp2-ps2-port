@@ -81,6 +81,14 @@ static inline bool product_short(uint32_t a, uint32_t b)
     return ((end.sum ^ (end.carry + plus_one[7]) ^ a * b) & 0x8000) != 0;
 }
 
+// The same where the low 16 bits of a are zero, as in every power of two: the rows are nothing but their signs. The unit is missing when one
+// of the negative rows 0 to 4 forgot its +1, or when one of the rows 5 and 7 is negative without the other.
+static inline bool plain_product_short(uint32_t b)
+{
+    const uint32_t negative = b >> 1 & ~(b & b << 1) & 0x5555;      // row i at bit 2 i
+    return ((negative & 0x155) | ((negative >> 10 ^ negative >> 14) & 1)) != 0;
+}
+
 // The product with that unit taken off; r is the Mac's result. It shows only where the unit is borrowed from the bits that are kept: all of
 // the product's bits 15 to 22 are zero, which the caller has looked at.
 static inline float shorter_product(uint32_t x, uint32_t y, float r)
@@ -88,7 +96,8 @@ static inline float shorter_product(uint32_t x, uint32_t y, float r)
     const uint32_t a = (x & MANTISSA) | 0x800000, b = (y & MANTISSA) | 0x800000;
     if (!(b & 0xFFFF) || !(x & EXPONENT) || !(y & EXPONENT)) return r;
     uint64_t product = (uint64_t)a * b;
-    if (product_short(a, b)) product -= 0x8000;
+    if (product >> 47 && product & 0x800000) return r;              // bit 23 is cut off too, and lends the unit
+    if (a & 0xFFFF ? product_short(a, b) : plain_product_short(b)) product -= 0x8000;
     const int large = (int)(product >> 47), exponent = (int)(x >> 23 & 255) + (int)(y >> 23 & 255) - 127 + large;
     if (exponent < 1 || exponent > 254) return r;
     return number(((x ^ y) & SIGN) | (uint32_t)exponent << 23 | ((uint32_t)(product >> (23 + large)) & MANTISSA));

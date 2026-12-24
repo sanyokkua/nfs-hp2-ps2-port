@@ -63,6 +63,10 @@ int main()
     const u32 want[4] = {0x2ee8f5b1, 0xcb8d1d8b, 0x22f0aa53, 0x73408701};
     for (int i = 0; i < 4; i++) check(sum[i] == want[i], "the sum of many results");
 
+    int unlike = 0;
+    for (u32 b = 0; b < 0x10000; b++) unlike += ee::product_short(0x800000, 0x800000 | b) != ee::plain_product_short(b);
+    check(!unlike, "the short rule for a power of two is the multiplier's");
+
     // the box test: whenever the quick way answers, it is the game's answer; half of the boxes have a corner within a hair of a side
     const auto real = [&](float size) { return ((float)(random() >> 8) * 0x1p-23f - 1.0f) * size; };
     int quick_n = 0, wrong = 0, of[3] = {};
