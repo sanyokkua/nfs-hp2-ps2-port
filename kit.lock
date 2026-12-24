@@ -1,5 +1,5 @@
 {
- "kit_commit": "c8580331d76c03478fe0cef5b66b1cc4907b1d9c",
+ "kit_commit": "61b885a50bd310815182076c4e52bf0f29d0db21",
  "layers": [
   "common",
   "vulkan"
@@ -67,7 +67,7 @@
   "overlay/core/draw_imgui.cpp": ["100644", "24cfa3c613067a58c45e6e375a4c18797bf0b96b"],
   "overlay/core/overlay_core.cpp": ["100644", "3b7d549389576d4fb01fe4964694c3288613b893"],
   "overlay/core/overlay_core.h": ["100644", "d2625edcec949cc92a07f29a1445603bd0d8aa6e"],
-  "overlay/core/overlay_draw.cpp": ["100644", "3659d79b56cfb29893dc5ad3d46040f252633c8f"],
+  "overlay/core/overlay_draw.cpp": ["100644", "a8aecd065190a458eeb4caf99377b21ddf5a32b8"],
   "overlay/core/resolution_scale.cpp": ["100644", "e5d37c8163491fb7114eeab8c090fe34c72b7367"],
   "overlay/core/resolution_scale.h": ["100644", "768faf4d8f85f1b08f18b528d0c2c8fb3821c792"],
   "overlay/example_options.cpp": ["100644", "f7fb2ced4fdbde408c52e5c1d8a5485a6cfb4de7"],
@@ -89,7 +89,7 @@
   "overlay/tests/input_map_test.cpp": ["100644", "eb9b1096d0ef22b881e0dbd98404657afce3f0a8"],
   "overlay/tests/link_stub.cpp": ["100644", "132a6326a83f214b5aeb1accf8e01dcf065626d1"],
   "overlay/tests/null_draw.h": ["100644", "e8588cf6687776de7a635d2a7e890e99dc29da6b"],
-  "overlay/tests/overlay_core_test.cpp": ["100644", "8ef6f9f807fff9eb9098b1f03fe597625847331d"],
+  "overlay/tests/overlay_core_test.cpp": ["100644", "afb28937b1a430a19ddaa1b94d132f892360f164"],
   "overlay/tests/resolution_scale_test.cpp": ["100644", "46931c8b923c0f3344bca5abd416a11a1ce277f2"],
   "overlay/tests/sdl2_key_test.cpp": ["100644", "590333b77b74205394d21fee72f548497e430a5e"],
   "overlay/tests/test.h": ["100644", "752d498366e9838d1736b0297051a403347ee15c"],

@@ -55,6 +55,8 @@ static const OverlayGameInfo *g_info = &kInfo;
 static const OverlayControl kControls[] = {
   {PS_CROSS, "Accelerate", "W", nullptr}, {PS_SQUARE, "Brake", "S", nullptr}, {PS_CIRCLE, "Handbrake", "Space", nullptr}, {PS_START, "Pause", "Return", nullptr}, {PS_LSTICK_X, "Steer", "Right|D", "Left|A"},
 };
+static bool g_long_controls = false;
+static const OverlayControl kLongControls[] = {{PS_R3, "Speed Boost", "Left Shift", nullptr}, {PS_CIRCLE, "Horn / Siren / Next suspect", "H", nullptr}};
 extern "C" {
 // g_dep: Vibration's default follows Display mode (Off in Fullscreen), as a game's Resolution Scale follows Picture
 static int g_dep = 0;
@@ -63,7 +65,10 @@ const OverlayRow *overlay_game_rows(int *n) {
   *n = (int)(sizeof kRows / sizeof kRows[0]); return kRows;
 }
 const OverlayGameInfo *overlay_game_info(void) { return g_info; }
-const OverlayControl *overlay_game_controls(int *n) { *n = (int)(sizeof kControls / sizeof kControls[0]); return kControls; }
+const OverlayControl *overlay_game_controls(int *n) {
+  if (g_long_controls) { *n = 2; return kLongControls; }
+  *n = (int)(sizeof kControls / sizeof kControls[0]); return kControls;
+}
 const char *const *overlay_game_about(void) { return nullptr; }
 }
 
@@ -736,6 +741,24 @@ static void test_text_helpers() {
   CHECK(home_to_tilde("at /x", "") == "at /x" && home_to_tilde("at /x", "/") == "at /x");
 }
 
+// a narrow (4:3) window: a button's label never runs into the key column, and a long function name is not cut off
+static void test_controls_table_fits() {
+  g_long_controls = true;
+  fresh();
+  RecordingDraw d;
+  open_rows();
+  core().sec = OV_CONTROLS;
+  d.em = 0.36f;                                            // Roboto Medium's, as measured in a picture of the menu
+  d.clear(); draw_menu(d, 1920, 720);                      // room enough: the pad's own word too
+  CHECK(d.has_text("R3 (Right stick click)") && d.has_text("Horn / Siren / Next suspect"));
+  d.clear(); draw_menu(d, 960, 720);
+  CHECK(d.has_text("R3") && !d.has_text_containing("R3 ("));
+  CHECK(d.has_text("Circle (B)"));                         // a label that fits stays whole
+  CHECK(!d.text_clipped("Next suspect"));
+  g_long_controls = false;
+  fresh();
+}
+
 static void test_draw_and_mouse() {
   fresh();
   RecordingDraw d;
@@ -1191,6 +1214,7 @@ int main() {
   test_jobs();
   test_event_queue_cap();
   test_text_helpers();
+  test_controls_table_fits();
   test_draw_and_mouse();
   test_stale_mouse_hits();
   test_game_read_ports();
