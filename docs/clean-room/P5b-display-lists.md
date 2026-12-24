@@ -136,3 +136,36 @@ AO: after the last solid draw of a player's view, never after its shadows; the p
 
 ## 12. The hand-over
 The lists are read on the game's thread as they come (they point at live data); the finished frame goes to the renderer's thread, one in hand at most. The game waits for it before the next, and before it asks for the last frame's depth.
+
+## 13. Views, distance and detail
+- CreateViewMatricies (0x10e638), wide race: for the call, a target of a player (up to 2) has its width (+0x1c) divided by f and its aspect
+  (+0x58) multiplied by f. The mirror (view 3): with f13 = 0 the far plane is the camera's (+128) x draw distance, if that is under 10000.
+- A view: id +0, camera +56, target +48; the players' views are 1 and 2, the mirror 3.
+- TreeCull (0x150378): the model's height for the limit at cull info +192, times draw distance in views 1-3; the view at +128.
+- GetPixelSize (0x107600) of a car: times draw distance in views 1-3.
+- DrawAScenery (0x14fe18) with full detail: SceneryInfo (header +20, 40 bytes each) +12, the far size of the detailed model (half), is 0 for the
+  call where the model (+20) is there; instances header +28, 48 bytes, kind +12.
+- eModel::Render (0x10dc80): flag bit 0 ("far version") is taken off inside a car's render with full detail, unless the car's render was itself asked with it.
+- Cars' levels of detail: words 0x32fc60 (body) and 0x32fc64 (tyres) force one when not -1; 0x32fc30 is the tyres' detail switch.
+- Reflections High: table 0x2d6fd0, 72 words, all 1: every face in every frame.
+- WhatSectionsShouldWeDraw (0x150950): with a longer distance or a very wide picture (f < 0.74) every loaded section (table 0x2f8fe8, numbers 0..89) is added for a player's view.
+- CullView's (0x150b10) table: cull info +136 first, +140 now, +144 end, 8 bytes each; retail at 0x2f0ca8. Too small for longer distances: 1M entries in the memory past the PS2's (0x0C000000).
+- Frame memory: two halves, words gp-19320 and -19316, size -19392, place -19388, end -19384, the current half -19376, ran-out flag -19372, bytes over -19368. 64 MB each in the
+  memory past the PS2's; grown (at most 96 MB) after a frame that ran out.
+
+## 14. Steps of the race above 30 a second
+- Word gp-25272: retail's value at 30 steps, else 0.
+- Tick: the world's clock (float gp-19572) x 30, once per pass of the world (count gp-19552). It is part of a replay's snapshot.
+- AICarController::Think: one car in eight a step, by a count; at more steps by the tick: car thinks when tick mod 8 is its number (racers from +32 to +36, then traffic from +40, cars at +44 of the world gp-22120; +28 how many).
+  TrafficDriver::Think (driver +20 the car, +8 its class): tick mod 12 = number x 2 + 1. Neither at 30 steps nor in the attract demo (word *(gp-22216) is 9).
+- DoSteering (0x13b630): the least step float gp-31548 is for a thirtieth: x step x 30. The car's own steering scale (car +12, +768) comes off
+  the wheel's word (driver +528) in steps that do not begin a thirtieth. Driver +560 the car.
+- Averages of the AI (callers 0x139760..0x1398c8, 1 to 31 numbers): built with 8 times the room; the length used follows the steps (PidError::Record): N x steps / 30, kept with the newest numbers. Average: +0 room, +1 next, +2 held, +4 sum, +8 mean, +12 the numbers.
+- JoyHandler_ResetCar (0x13c028): the reset sets the car's word +2140 (the police's interest); put back when no police is near (0x225d30 with manager gp-15620, distance float gp-15592), for a player's car outside the attract demo.
+- The driver figure and the cutscenes run at 30 frames of animation: at more steps the time between two frames is a mix of both (rotations: the shorter way, made unit length).
+
+## 15. FetchVRAM (0x111348)
+Stages wait in a list at +80 and are done at +88. A node: destination +8, rectangle in halves +20..+26. The words are last frame's depth, PSMZ24.
+
+## 16. 2D items of the game
+Flailer strips: manager 29 layers of 8 bytes; a strip's polygons at +36, corners x and y at +0x10, +0x14, 16 bytes apart. Letters up to 40 x 40 with gaps under 32 on one row (4) are a line. The packets of a strip are known by the address AddData (0x104a20) gets.
