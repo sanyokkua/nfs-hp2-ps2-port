@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -IB
-# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2.
 """What the installer knows of the game's disc: read a disc image with macOS's bsdtar, and check installed game files.
 Used by installer/probe.py (kit/bin/probe) and mac/copy_disc.py. Python 3.9 standard library only; reads, never writes."""
 import hashlib

@@ -2,15 +2,13 @@
 
 Step by step, with what was checked at each step. For the shape of the repository and the build, see the README.
 
-## Sources (pinned)
-| What | Where | Pin |
-|---|---|---|
-| [ZloiKILLER/nfshp2-port-win](https://github.com/ZloiKILLER/nfshp2-port-win): the recompiler and the PS2 runtime. No license file upstream; used and bundled here under this project's GPL-3.0-or-later, with credit (`NOTICE`) | `engine/` ([how it was made](upstream-patches/README.md)) | 0.14 `da838179` (section 1 used 0.13 `8ae05937`) |
-| [vitorinii/nfshp2-web](https://github.com/vitorinii/nfshp2-web) (MIT): the POSIX/arm64 reference | `engine/src/mac/web/`, `upstream-patches/0001` | its main at clone time; its patch targets upstream 0.13 |
+Sections 1 to 6 are history: the engine they speak of, nfshp2-port-win 0.14 (`da838179`) with host files of nfshp2-web, was in this
+repository from 0.1.0 to 0.2.0 and is replaced since (section 7). Their files and patches are in the git history before `2d8e734`.
 
-Disc: `SLUS_203.62` SHA-1 `6397d4425d55056678ed5a405cc81542f7d4d2ee`, SHA-256
+## The disc
+`SLUS_203.62` SHA-1 `6397d4425d55056678ed5a405cc81542f7d4d2ee`, SHA-256
 `7335b8ed479481082c648958f4b5be4da65b74d042d0ab2f5237df801eafacc2`. The game folder (`HP2_DATA`): `NFSHP2/` as on the disc and
-`data/` = `SLUS_203.62` + `engine/recomp/data/` (`mac/import_disc.py`; for developers `game/extracted`, `tools/install_disc.sh`).
+`data/SLUS_203.62` (`mac/copy_disc.py`; for developers `game/extracted`, `tools/install_disc.sh`).
 
 ## 1. A headless arm64 build that is bit-exact (2026-11-18)
 - `gen.py`: 9,433 functions (+951 leaf entries), 25 files, 226 jump-table functions, 11 s. `gen_iop.py`: STREAM.IRX, 28 functions.
@@ -117,7 +115,21 @@ sheet. One session wrote both, which is weaker than two people. Every part passe
 - **Checked for P4** against the build before it, the same keys in both: title, main menu, Exit's question, Options, Controller, layouts,
   Player Names (typed and on the grid), pause with Debug, replay bar, a race; English and German. The save written by Exit is the same
   but for the test profile's name and the sum over it.
-- **Still nfshp2-port-win's:** the renderer, the window, the gamepad and the films' player.
+- **Picture on Metal** (`engine/ps2/metal/`, sheet P5a): against the Vulkan renderer at equal steps of the demos the mean difference is
+  0.03 to 0.4 of 255, also with MSAA 4x, ambient occlusion, shadows Ultra and reflections High. GPU time of demo 3 at 2980x2234 with
+  everything high (the Mac's screen was locked, so clocks were low: only the ratio counts): MSAA 4x 67.7 to 17.8 ms, no anti-aliasing 18.4
+  to 10.8. The MSAA cost came from shadows shaded once per sample and from `discard_fragment()`, which does not end a shader.
+- **Display-list reader** (`games/hp2/draw/`, sheet P5b): the frames it makes match the old reader's in six settings within what two runs of
+  the old one differ by (30 and 120 FPS, wide, original particles, defaults, 240).
+- **Window, controls, layouts** (`engine/src/mac/window.cpp`, `games/hp2/controls.cpp`, `layouts.cpp`, sheet P6). Changed on purpose: in the
+  four layouts with the triggers the brake is now even over the trigger's whole way (the old table read the pressure one bit off: full at
+  half, nothing just after); the names of those layouts say what their buttons do; the steering setting works per player.
+  Checked in a window with scripted keys: names typed and on the grid, layouts, a race, pause.
+- **Icon:** drawn by our own code (`mac/icon/draw_icon.swift`). The game folder holds only the disc's files.
+- **Copy check:** every line of the code was compared with nfshp2-port-win's and nfshp2-web's imported tree (`cd84c7a`), spaces and comments
+  aside. 190 of them are equal: the game's and Sony's own function names with their addresses, and common one-liners. No equal blocks.
+- **GPL blockers:** none left, so the project is MIT since 0.3.0. What stays weaker than a true clean room: one session read the old code, wrote
+  the sheets and then the new code.
 
 ## Pitfalls (each cost a run)
 - **Symlinked game folder:** `disc.cpp`'s `recursive_directory_iterator` doesn't follow a symlinked `NFSHP2`; use APFS clones
@@ -131,4 +143,3 @@ sheet. One session wrote both, which is weaker than two people. Every part passe
 - **The demo gate needs the headless build:** in a real window scripted Enter presses land in other menus (timing). Check windowed
   builds with frame dumps (`HP2_NATIVESHOT=<path%03d.bmp> HP2_NATIVESHOTN=<frames>`).
 - **`HP2_MEMCARD=<folder>`** puts the save elsewhere, for tests.
-  it loads it. Re-sign it (`codesign -f -s -`); the app's copy is signed by `assemble_app.sh`.

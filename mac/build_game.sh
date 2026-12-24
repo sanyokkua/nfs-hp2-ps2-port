@@ -1,5 +1,6 @@
 #!/bin/bash
-# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2.
 # Builds the game's binary on the player's Mac from their own disc's files (Apple's Command Line Tools only):
 #   build_game.sh translate <kit> <game folder> <work>          the program and the sound driver to C++ (CLT python3)
 #   build_game.sh compile   <kit> <libs> <work> <out binary>    compile on the performance cores, link

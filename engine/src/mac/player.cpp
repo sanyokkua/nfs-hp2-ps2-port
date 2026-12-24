@@ -1,4 +1,5 @@
-// NFS Hot Pursuit 2. GPL-3.0-or-later.
+// SPDX-License-Identifier: MIT
+// NFS Hot Pursuit 2.
 //
 // The player's folder (player.h). The game's files are put in game/ by the installer (installer/install_steps.sh, mac/copy_disc.py); the
 // app only checks they are there.

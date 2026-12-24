@@ -1,4 +1,5 @@
-// NFS Hot Pursuit 2. GPL-3.0-or-later.
+// SPDX-License-Identifier: MIT
+// NFS Hot Pursuit 2.
 // Where the player's files are: paths.ini in the player's folder (the installer writes it) says it, else they are beside it.
 #pragma once
 #include <string>

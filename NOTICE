@@ -1,18 +1,21 @@
 NFS Hot Pursuit 2 for Mac
-Copyright (C) 2026 Oleksandr Kostenko (sanyokkua) and contributors
+Copyright (c) 2026 Oleksandr Kostenko (sanyokkua) and contributors
 
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as
-published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See LICENSE.
+This project's own code is under the MIT license (LICENSE): the translators, the PS2 runtime and the Metal renderer (engine/),
+this game's part (games/hp2/), the scripts and the icon. The settings menu (overlay/), the installer (installer/) and some tools
+are the porting kit's own code, MIT as well.
 
-This project is built on, and holds (engine/) and its installer bundles the source code of, nfshp2-port-win by ZloiKILLER
-(https://github.com/ZloiKILLER/nfshp2-port-win): the static recompiler of the game and the PS2 runtime. Its files keep their
-authorship; how engine/ was made from it is in docs/upstream-patches/, later changes are in this repository's history. Anyone
-reusing this project's code: keep this credit, and the link to ZloiKILLER's project, with it.
+Versions 0.1.0 and 0.2.0 were built on nfshp2-port-win by ZloiKILLER (https://github.com/ZloiKILLER/nfshp2-port-win) with host
+files of nfshp2-web by Vitorini (https://github.com/vitorinii/nfshp2-web, MIT). In 0.3.0 every part of both was written again from
+descriptions of what the PS2, the game and the players' files ask for (docs/clean-room/, docs/PORTING.md section 7); none of
+their files are left here. Both are credited for the ideas in THIRD_PARTY_NOTICES.md; this repository's history keeps their
+files with their authorship.
 
-Files from nfshp2-web by Vitorini (engine/src/mac/web/) are under the MIT License (LICENSES/MIT-nfshp2-web.txt). The installer's
-scripts adapt NFSU2Deadware's by LeoDeadware (MIT, LICENSES/MIT-NFSU2Deadware.txt). The settings overlay follows the NFS
-Underground ports' and SpeedBreaker's design; Dear ImGui (MIT), Roboto (Apache-2.0), SMAA (MIT) and the libraries:
-THIRD_PARTY_NOTICES.md.
+The settings menu draws with Dear ImGui (MIT, LICENSES/MIT-imgui.txt) in Roboto Medium (Apache-2.0,
+LICENSES/Apache-2.0-Roboto.txt). SMAA anti-aliasing (engine/ps2/metal/smaa/) is by Jorge Jimenez and others (MIT,
+LICENSES/MIT-SMAA.txt). tests/dmg_no_game_code.sh adapts checks of NFSU2Deadware by LeoDeadware
+(https://github.com/LeoDeadware/NFSU2Deadware, MIT, LICENSES/MIT-NFSU2Deadware.txt). The app uses SDL3
+(https://github.com/libsdl-org/SDL, Zlib). Details: THIRD_PARTY_NOTICES.md.
 
 No game code or data is part of this project or its releases: the game is built on the player's Mac from their own disc.
 Need for Speed and Hot Pursuit are trademarks of Electronic Arts Inc. This is an unofficial fan project, not affiliated with or

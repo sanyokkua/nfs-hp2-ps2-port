@@ -1,4 +1,5 @@
-// NFS Hot Pursuit 2. GPL-3.0-or-later.
+// SPDX-License-Identifier: MIT
+// NFS Hot Pursuit 2.
 //
 // The game's table for the settings menu: the kit's rules for rows, every setting of 0.2.0 is there and reaches settings, and the
 // controls table and hp2.ini keep one set of keys (key_sync.h).

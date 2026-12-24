@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2.
 """How evenly a race moved on the screen, from a HP2_PRESENTTRACE file (native_vk.cpp, trace_picture).
 
     tools/motion_report.py <trace file> [--skip SECONDS]

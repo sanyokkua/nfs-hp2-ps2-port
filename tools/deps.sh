@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # The library the game is built with, for macOS 15 and later, into build/deps (or $1): lib/libSDL3.0.dylib, include/SDL3 and
 # share/licenses. Needs cmake, ninja and curl.
 set -euo pipefail

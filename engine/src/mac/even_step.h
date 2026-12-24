@@ -1,4 +1,5 @@
-// NFS Hot Pursuit 2 for Mac. GPL-3.0-or-later.
+// SPDX-License-Identifier: MIT
+// NFS Hot Pursuit 2 for Mac.
 // The time a race's step is given. The game steps its world by what the last turn of its main loop took and rounds a short one up to
 // 1/60 s (PrepareRealTimestep). At 30 frames a second, the PS2's, no turn is that short. At 60 every second one is, by a hair: 12 ms
 // and then 21 became 16.7 and 21, and the race ran 3 to 8 % fast, by fits. Here a step is the mean of the last turns, never under

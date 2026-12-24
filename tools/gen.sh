@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # The game's program and its sound driver as C++ (engine/work/recomp/gen), from game/extracted (tools/install_disc.sh).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"

@@ -7,6 +7,15 @@
   60 FPS the pictures come at even times.
 - **Faster with much smoke and fire:** drawing the scene costs the graphics chip a third to a half of what it did. The picture is the
   same but for a step of brightness here and there (of 255).
+- **Drawn with Apple's Metal** instead of Vulkan through MoltenVK. With 4x MSAA a picture costs the graphics chip about a quarter of what
+  it did, without anti-aliasing a little over half.
+- **Our own code throughout:** the translator, the PS2 runtime, the renderer, the window and the controls replace nfshp2-port-win's and
+  nfshp2-web's. The project is under the MIT license now. The five recorded demo races still replay bit-exact.
+- **Fixed:** the line of the track on the map vanished with Anisotropic Filtering; the brake on the left trigger (layouts E to H) went to
+  full at half the way and then back to nothing; the names of those layouts did not match their buttons.
+- **Easter eggs** have a row each in Tweaks > Effects, so the television lines ("Video Mode") can be switched off.
+- **FPS meter** as in the other ports: pictures shown and the slowest, with a place and a size to choose.
+- **New icon.**
 - **New settings menu**, the same as in the other ports: sections on the left, plain help beside each setting. Every setting of 0.2.0 is
   in it, and your `hp2.ini` is used as it is.
 - **New installer**, the same as in the other ports: choose where things go, stop at any time (what was there before stays), Rebuild

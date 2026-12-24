@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # Developer's app: build/release/hp2 (tools/build_release.sh) -> build/app/NFS Hot Pursuit 2.app. It holds the game's code compiled from your disc:
 # for your own Mac only. Players get the installer (tools/make_dmg.sh), which builds this on their Mac.
 set -euo pipefail

@@ -1,4 +1,5 @@
-// NFS Hot Pursuit 2. GPL-3.0-or-later.
+// SPDX-License-Identifier: MIT
+// NFS Hot Pursuit 2.
 #include "player_paths.h"
 
 #include <fstream>

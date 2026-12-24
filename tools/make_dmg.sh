@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # The players' DMG: "NFS Hot Pursuit 2 Installer.app" (the porting kit's SwiftUI installer) with its kit: the sources of the runtime,
 # the macOS host, the settings menu and the generator, SDL3 and its headers for macOS 15+. No game code and no
 # game data: the installer builds the game on the player's Mac from their own disc. tests/dmg_no_game_code.sh checks the result.
@@ -22,7 +23,7 @@ tools/pack_kit.sh "$KIT"
 cp -R LICENSES/. "$KIT/licenses/"
 cp -R build/deps/share/licenses/SDL3 "$KIT/licenses/"
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$KIT/"
-echo "$NAME for Mac $VERSION ($REV): the source of everything in this kit is $(json installer/installer.json source)/tree/v$VERSION (engine/ = nfshp2-port-win 0.14 da838179 by ZloiKILLER, https://github.com/ZloiKILLER/nfshp2-port-win, with nfshp2-web's patch and this project's changes)" > "$KIT/SOURCE.txt"
+echo "$NAME for Mac $VERSION ($REV): the source of everything in this kit is $(json installer/installer.json source)/tree/v$VERSION" > "$KIT/SOURCE.txt"
 mkdir -p "$STAGE"
 installer/build_installer.sh "$STAGE" --config "$ROOT/installer/installer.json" --changelog "$ROOT/CHANGELOG.md" --kit "$KIT"
 cp docs/dmg/read-me-first.txt "$STAGE/Read me first.txt"

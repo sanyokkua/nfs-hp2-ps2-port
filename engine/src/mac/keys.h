@@ -1,4 +1,5 @@
-// NFS Hot Pursuit 2. GPL-3.0-or-later.
+// SPDX-License-Identifier: MIT
+// NFS Hot Pursuit 2.
 // The Mac's keys as the Windows virtual-key codes the runtime and hp2.ini use, and SDL's names of them (the settings menu's).
 #pragma once
 #include <SDL3/SDL_scancode.h>

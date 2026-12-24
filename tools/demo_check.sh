@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # Determinism gate: replays the game's 5 attract-demo recordings headless and checks that every world step's
 # checksum matches the recording (the game's own World::VerifyDebugChecksums).
 #   tools/demo_check.sh <hp2 binary> [demo numbers...]   (default: 1 2 3 4 5, run in parallel)

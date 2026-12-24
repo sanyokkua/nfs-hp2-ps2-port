@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # Your disc image (.iso, USA SLUS-20362) into game/extracted, as the installer does it for players (mac/copy_disc.py):
 # NFSHP2/ as on the disc, data/ = the program.
 set -euo pipefail

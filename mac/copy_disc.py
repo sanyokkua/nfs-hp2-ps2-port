@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -IB
-# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2.
 """The installer's copy step: the game's files from the player's disc image into the game folder.
 
     copy_disc.py <disc image> <game folder>       everything: NFSHP2/ and data/ (the program)

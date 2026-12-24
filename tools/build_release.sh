@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # The release build (build/release): the game's code as C++ from game/extracted (once, tools/gen.sh), then hp2 and hp2_headless
 # against build/deps for macOS 15+.
 # Needs: tools/deps.sh, tools/install_disc.sh <your .iso>.

@@ -13,7 +13,7 @@
   "targets": [
     "macOS"
   ],
-  "toolchain": "nfshp2-port-win",
+  "toolchain": "Own static recompiler (Python)",
   "approach": "Static recompilation of the PS2 MIPS code to C++, drawn with Metal",
   "maintainers": [
     {
@@ -25,10 +25,6 @@
     {
       "label": "Releases",
       "url": "https://github.com/sanyokkua/nfs-hp2-ps2-port/releases"
-    },
-    {
-      "label": "nfshp2-port-win",
-      "url": "https://github.com/ZloiKILLER/nfshp2-port-win"
     }
   ],
   "notes": "macOS on Apple Silicon, USA disc (SLUS-20362) only. Played about an hour without problems."

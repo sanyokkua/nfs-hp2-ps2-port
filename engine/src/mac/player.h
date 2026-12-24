@@ -1,4 +1,5 @@
-// NFS Hot Pursuit 2. GPL-3.0-or-later.
+// SPDX-License-Identifier: MIT
+// NFS Hot Pursuit 2.
 // The player's folder (player.cpp), laid out as the NFS Underground ports':
 //   ~/Library/Application Support/NFS Hot Pursuit 2/
 //     game/     the disc's files and the port's data files (the installer puts them there)

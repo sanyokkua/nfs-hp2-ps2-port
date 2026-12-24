@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2.
 import importlib.util
 import os
 import unittest

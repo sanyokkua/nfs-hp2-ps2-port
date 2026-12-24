@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # The installer's kit folder (tools/make_dmg.sh; tests install from it without a DMG): what the player's Mac needs to build the game.
 #   tools/pack_kit.sh <new folder>       Needs build/deps.
 set -euo pipefail

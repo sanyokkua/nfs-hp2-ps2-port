@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2.
 """The installer's own parts, with small stand-in files (no game data): the probe, the copy step, the install steps."""
 import hashlib
 import io

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2.
 """The players' build (mac/build_game.sh) and the developer's (engine/CMakeLists.txt) make one game: the same sources and flags."""
 import os
 import re

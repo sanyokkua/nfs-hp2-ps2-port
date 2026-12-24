@@ -1,4 +1,5 @@
-# NFS Hot Pursuit 2 for Mac: the PS2 game (SLUS-20362) on Apple Silicon. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2 for Mac: the PS2 game (SLUS-20362) on Apple Silicon.
 #
 # Builds the runtime (ps2/ and games/hp2/) with the game's code as C++ (work/recomp/gen, made by tools/gen.sh from your disc) and the macOS host (src/mac/).
 #

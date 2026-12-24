@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -IB
-# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# SPDX-License-Identifier: MIT
+# NFS Hot Pursuit 2.
 """The installer's probe: `probe <disc image>` prints one JSON object that says what the image is (porting kit,
 docs/release-and-installer.md section 2.3). It writes nothing. It ships as kit/bin/probe. Exit 0 whatever the answer."""
 import json

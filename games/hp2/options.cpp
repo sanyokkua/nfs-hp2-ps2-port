@@ -1,4 +1,5 @@
-// NFS Hot Pursuit 2. GPL-3.0-or-later.
+// SPDX-License-Identifier: MIT
+// NFS Hot Pursuit 2.
 //
 // options.cpp: this game's rows in the settings menu (overlay/overlay_options.h). Every row is the game's
 // own (key NULL): get and set read and write settings, and set saves hp2.ini (settings_save); settings.ini holds nothing of this game's.
@@ -613,7 +614,7 @@ extern "C" const OverlayControl *overlay_game_controls(int *count) { return key_
 extern "C" const char *const *overlay_game_about(void)
 {
     static const char *const lines[] = {
-        "Free software under the GPL-3.0-or-later, with no warranty. Built on nfshp2-port-win (ZloiKILLER) and nfshp2-web.",
+        "Free software under the MIT license, with no warranty. Uses SDL3, Dear ImGui, SMAA and Roboto.",
         "The settings are in player/hp2.ini. Not affiliated with Electronic Arts or Sony.",
         nullptr,
     };
