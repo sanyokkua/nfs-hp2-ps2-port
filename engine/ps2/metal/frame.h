@@ -136,6 +136,7 @@ struct Frame {
     uint32_t number = 0;
     float world_was = 0, world_now = 0;     // the race's clock in the frame before and now, seconds
     Texture *road_specular = nullptr, *env_override = nullptr;     // the road's shine; the cars' surroundings in the menus
+    bool env_covers = false;                // chrome: the surroundings in place of a glossy strip's own colour, not added to it
     uint16_t road_mode = 0, env_mode = 0;
     bool env_linear = true;
     uint8_t samples[6 * 49 * 28], back_samples[4 * 49 * 28];        // the grids that bend the six reflections into one

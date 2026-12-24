@@ -511,7 +511,8 @@ private:
             }
             if (sphere) {
                 id<MTLTexture> map = showroom ? showroom : t.sphere;
-                if (gloss && !showroom) pass(d, target, 2, draw::BLEND_ADD_BY_TARGET, false, map), pass(d, target, 2, draw::BLEND_ADD_BY_TARGET, false, map);
+                if (gloss && !showroom && f.env_covers) pass(d, target, 2, draw::OPAQUE, false, map);
+                else if (gloss && !showroom) pass(d, target, 2, draw::BLEND_ADD_BY_TARGET, false, map), pass(d, target, 2, draw::BLEND_ADD_BY_TARGET, false, map);
                 else pass(d, target, 2, draw::BLEND_ADD, false, map);
                 if (target == 7) pass(d, target, 2, draw::OPAQUE, true, map);
             }

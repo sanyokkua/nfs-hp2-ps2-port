@@ -83,6 +83,8 @@ It matters only where a later pass or the mirror reads it: the road's shine, a g
 1. The strip itself.
 2. Road (0x40, when the frame has the shine texture): shine texture, 0x58, no depth write.
 3. Sphere map (0x100): 0x58 with gloss, 0x48 without or in the showroom (which has a map of its own, 32-bit with alpha).
+   With gloss the blend is five variables of the game, A B C D FIX at 0x32F70C..0x32F71C: 0 2 1 1 0x10 (0x58), or 2 2 1 0 0x80 under the
+   Chrome Cars code: the map in place of the strip's colour.
    The game's map keeps 5 bits a channel and alpha 1.
 
 ## 8. Other views of a frame [game]

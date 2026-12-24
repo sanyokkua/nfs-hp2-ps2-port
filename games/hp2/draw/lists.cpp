@@ -319,6 +319,7 @@ void end_frame()
     };
     frame.road_specular = texture(LW(0x32F6D0), frame.road_mode);
     frame.env_override = texture(in_the_menus() ? LW(0x32F6D8) : 0, frame.env_mode);
+    frame.env_covers = LW(0x32F70C) == LW(0x32F710);        // its blend (A - B) C + D, the game's variables: Chrome Cars has A = B, D the reflection
     const u32 reflections = picture_of(Target{call(GET_TARGET, 8)}).texture;
     frame.env_linear = !reflections || LB(reflections + 0x6F);
     memcpy(frame.samples, host(0x2D7130), sizeof frame.samples);

@@ -545,14 +545,15 @@ void build()
     // the game's own easter eggs, each as if its code had been entered. The race reads some of them only as it starts
     // (SetHudFeatures reads Video Mode), so all are promised from the next race
     g_group = "Easter eggs";
-    const char *const from = "The next race you start.", *const looks = "Races look different until you switch it off.";
-    row(OV_TWEAKS, "Motion Blur", {"The picture smears as you move.", from, looks}, CHOICES(k_onoff), 0, get_egg<0>, set_egg<0>);
-    row(OV_TWEAKS, "Black & White", {"Races without colour.", from, looks}, CHOICES(k_onoff), 0, get_egg<1>, set_egg<1>);
-    row(OV_TWEAKS, "Heavy Fog", {"Thick fog on every track.", from, "You see much less of the road."}, CHOICES(k_onoff), 0, get_egg<2>, set_egg<2>);
+    const char *const from = "The next race you start.", *const looks = "Races look different until you switch it off.",
+        *const one = "The game shows one of these looks at a time: the highest in this list that is on. Pet Helicopter goes with any.";
+    row(OV_TWEAKS, "Motion Blur", {"The picture smears as you move.", from, one}, CHOICES(k_onoff), 0, get_egg<0>, set_egg<0>);
+    row(OV_TWEAKS, "Black & White", {"Races without colour.", from, one}, CHOICES(k_onoff), 0, get_egg<1>, set_egg<1>);
+    row(OV_TWEAKS, "Heavy Fog", {"Thick fog on every track. You see much less of the road.", from, one}, CHOICES(k_onoff), 0, get_egg<2>, set_egg<2>);
     row(OV_TWEAKS, "R/C Car", {"Tiny toy cars, each with a big-headed driver.", from, "Races look or drive differently."}, CHOICES(k_onoff), 0, get_egg<3>, set_egg<3>);
-    row(OV_TWEAKS, "Video Mode", {"Black and white with lines across, like an old security camera.", from, looks}, CHOICES(k_onoff), 0, get_egg<4>, set_egg<4>);
+    row(OV_TWEAKS, "Video Mode", {"Black and white with lines across, like an old security camera.", from, one}, CHOICES(k_onoff), 0, get_egg<4>, set_egg<4>);
     row(OV_TWEAKS, "Pet Helicopter", {"A helicopter that stays with you.", from, looks}, CHOICES(k_onoff), 0, get_egg<5>, set_egg<5>);
-    row(OV_TWEAKS, "Chrome Cars", {"Cars with a chrome finish.", from, looks}, CHOICES(k_onoff), 0, get_egg<8>, set_egg<8>);
+    row(OV_TWEAKS, "Chrome Cars", {"Cars with a chrome finish.", from, one}, CHOICES(k_onoff), 0, get_egg<8>, set_egg<8>);
     row(OV_TWEAKS, "Championship Bonus", {"Opens the bonus event of the Championship.", "The event list, once you have been in the menus.", "Takes away the fun of winning it."},
         CHOICES(k_onoff), 0, get_egg<6>, set_egg<6>);
     row(OV_TWEAKS, "Ultimate Racer Bonus", {"Opens the bonus event of Ultimate Racer.", "The event list, once you have been in the menus.", "Takes away the fun of winning it."},
