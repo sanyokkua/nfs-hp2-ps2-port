@@ -419,6 +419,13 @@ template <int Section> void set_cheats(int c)
     pc_game_job([c] { pc_cheats_set(Section, c != 0); });     // the game's table of codes: its memory, its thread
 }
 
+// One of the game's easter eggs, by its number in the table of codes (0 to 8 are the easter eggs)
+template <int Entry> int get_egg() { return pc_cheat_on(Entry) ? 1 : 0; }
+template <int Entry> void set_egg(int c)
+{
+    pc_game_job([c] { pc_cheat_set(Entry, c != 0); });
+}
+
 // ---- the table -------------------------------------------------------------------------------
 const char *g_group;                    // the title over the next row that is added
 struct Help { const char *what, *see, *risk; };
@@ -533,14 +540,28 @@ void build()
     row(OV_TWEAKS, "Debug Menu", {"The developers' own Debug item in the pause menu.", "The pause menu of the next race.",
         "It was not made for players: a wrong choice there can break the race."}, CHOICES(k_onoff), 0, get_debug, set_debug);
     g_group = "Cheats";
-    row(OV_TWEAKS, "Effects", {"The game's easter eggs, all on or off, as if their codes had been entered.", "Races, once you have been in the menus.",
-        "Races look or drive differently."}, CHOICES(k_onoff), 0, get_cheats<0>, set_cheats<0>);
     row(OV_TWEAKS, "Cars", {"Opens the cars that a code opens.", "The car lists, once you have been in the menus.", "Takes away the fun of winning them."},
         CHOICES(k_onoff), 0, get_cheats<1>, set_cheats<1>);
     row(OV_TWEAKS, "Cop Cars", {"Opens the cop cars for You're The Cop.", "The car lists, once you have been in the menus.", "Takes away the fun of winning them."},
         CHOICES(k_onoff), 0, get_cheats<2>, set_cheats<2>);
     row(OV_TWEAKS, "Tracks", {"Opens the tracks that a code opens.", "The track lists, once you have been in the menus.", "Takes away the fun of winning them."},
         CHOICES(k_onoff), 0, get_cheats<3>, set_cheats<3>);
+
+    // the game's own easter eggs, each as if its code had been entered. The race reads some of them only as it starts
+    // (SetHudFeatures reads Video Mode), so all are promised from the next race
+    g_group = "Easter eggs";
+    const char *const from = "The next race you start.", *const looks = "Races look different until you switch it off.";
+    row(OV_TWEAKS, "Motion Blur", {"The picture smears as you move.", from, looks}, CHOICES(k_onoff), 0, get_egg<0>, set_egg<0>);
+    row(OV_TWEAKS, "Black & White", {"Races without colour.", from, looks}, CHOICES(k_onoff), 0, get_egg<1>, set_egg<1>);
+    row(OV_TWEAKS, "Heavy Fog", {"Thick fog on every track.", from, "You see much less of the road."}, CHOICES(k_onoff), 0, get_egg<2>, set_egg<2>);
+    row(OV_TWEAKS, "R/C Car", {"Tiny toy cars, each with a big-headed driver.", from, "Races look or drive differently."}, CHOICES(k_onoff), 0, get_egg<3>, set_egg<3>);
+    row(OV_TWEAKS, "Video Mode", {"Black and white with lines across, like an old security camera.", from, looks}, CHOICES(k_onoff), 0, get_egg<4>, set_egg<4>);
+    row(OV_TWEAKS, "Pet Helicopter", {"A helicopter that stays with you.", from, looks}, CHOICES(k_onoff), 0, get_egg<5>, set_egg<5>);
+    row(OV_TWEAKS, "Chrome Cars", {"Cars with a chrome finish.", from, looks}, CHOICES(k_onoff), 0, get_egg<8>, set_egg<8>);
+    row(OV_TWEAKS, "Championship Bonus", {"Opens the bonus event of the Championship.", "The event list, once you have been in the menus.", "Takes away the fun of winning it."},
+        CHOICES(k_onoff), 0, get_egg<6>, set_egg<6>);
+    row(OV_TWEAKS, "Ultimate Racer Bonus", {"Opens the bonus event of Ultimate Racer.", "The event list, once you have been in the menus.", "Takes away the fun of winning it."},
+        CHOICES(k_onoff), 0, get_egg<7>, set_egg<7>);
 
     g_group = "Game";
     row(OV_OTHER, "Language", {"The language of the game's texts and speech.", "The menus, at once.", "It does not change during a race."},

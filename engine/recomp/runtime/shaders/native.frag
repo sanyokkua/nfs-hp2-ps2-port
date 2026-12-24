@@ -13,7 +13,7 @@ layout(push_constant) uniform Push {
     int tfx;
     float lod_l;
     int bits16;         // the target is PSMCT16 (the envmap views)
-    int tex_mode;       // bits: 1 repeat s, 2 repeat t, 4 mag linear, 8 min linear, 16 mip linear, 32 the GPU's filter; from bit 8 the last level
+    int tex_mode;       // bits: 1 repeat s, 2 repeat t, 4 mag linear, 8 min linear, 16 mip linear, 32 the GPU's filter, 128 the sampler and the levels are the anisotropic filter's; from bit 8 the last level
 } u;
 layout(set = 0, binding = 0) uniform sampler2D tex;
 // false for the pipelines of draws without the alpha test: a shader with no discard in it keeps the GPU's early depth test
@@ -112,7 +112,9 @@ void main()
         vec4 t;
         if ((u.tex_mode & 32) != 0) {
             t = texture(tex, v_st) * 255.0;
-        } else if (u.pass == 2) {           // the sphere map's 5 bits are cut before the filter
+        } else if (u.pass == 2 || (u.tex_mode & 128) != 0) {
+            // the sphere map's 5 bits are cut before the filter. And the 2D while the setting's anisotropic filter is on: its textures then
+            // have levels the game does not know, and the map's thin line was taken from one of those, where nothing of it is left
             t = sample_tex(lod);
         } else {
             // The GPU's own filter at the GS's level: its sampler has the draw's wrap and filters. The GS's sums done here cost six times as

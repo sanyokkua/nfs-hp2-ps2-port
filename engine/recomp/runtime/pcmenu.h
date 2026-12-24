@@ -78,6 +78,8 @@ void pc_game_job(std::function<void()> job);
 // one of the section on or off, as its codes would; the game's thread (pc_game_job).
 bool pc_cheats_on(int section);
 void pc_cheats_set(int section, bool on);
+bool pc_cheat_on(int entry);              // one entry of the table of codes, by its number
+void pc_cheat_set(int entry, bool on);
 PcPage *pc_find_page(const char *name);
 // go to a page now (from a row that opens another page)
 void pc_open_page(const char *name);

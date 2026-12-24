@@ -33,6 +33,9 @@ void host_view_pixels(int &w, int &h) { w = 1600, h = 1000; }
 int host_refresh_hz() { return 120; }
 void pc_game_job(std::function<void()> f) { g_jobs++; f(); }
 bool pc_cheats_on(int s) { return g_cheats[s]; }
+static int g_eggs[9];
+bool pc_cheat_on(int entry) { return g_eggs[entry] != 0; }
+void pc_cheat_set(int entry, bool on) { g_eggs[entry] = on; }
 void pc_cheats_set(int s, bool on) { g_cheats[s] = on; }
 const std::vector<PcLanguage> &pc_languages()
 {
@@ -80,9 +83,10 @@ int main()
                           "Level of Detail", "Reflections", "Shadows", "Particles", "Anti-aliasing", "Anisotropic Filtering",
                           "Ambient Occlusion", "Dithering", "Brightness", "Contrast", "Gamma", "Picture defaults", "Master Volume",
                           "Stick Dead Zone", "Steering", "Button Icons", "Player 2", "Gamepad defaults", "Zone Freeze / Helicopter",
-                          "Zone Zoom / Road Block", "Player 1's keys", "Language", "Debug Menu", "Effects", "Cars", "Cop Cars", "Tracks"})
+                          "Zone Zoom / Road Block", "Player 1's keys", "Language", "Debug Menu", "Motion Blur", "Black & White", "Heavy Fog", "R/C Car",
+                          "Video Mode", "Pet Helicopter", "Chrome Cars", "Championship Bonus", "Ultimate Racer Bonus", "Cars", "Cop Cars", "Tracks"})
         if (!by.count(l)) { CHECK(!"a row is missing"); printf("  %s\n", l); }
-    CHECK((int)by.size() == 35);
+    CHECK((int)by.size() == 43);
 
     // every choice of every row is kept: set, then get gives it back; and the default is what a new hp2.ini has
     for (auto &[label, r] : by) {
@@ -95,6 +99,12 @@ int main()
         }
         r->set(was);
     }
+    // each easter egg has a row of its own: one on leaves the others off
+    by["Video Mode"]->set(1);
+    CHECK(g_eggs[4] == 1);
+    for (int i = 0; i < 9; i++) CHECK(i == 4 || g_eggs[i] == 0);
+    by["Video Mode"]->set(0);
+    CHECK(g_eggs[4] == 0);
     CHECK(g_jobs > 0);                                          // the cheats and the language went to the game's thread
 
     // ---- the keys ----

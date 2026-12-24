@@ -2644,6 +2644,7 @@ static void draw_target(const NativeFrame &frame, int target, int vw, int vh, si
         static const bool af_old = getenv("HP2_AFOLD") != nullptr, af_flip = getenv("HP2_AFFLIP") != nullptr;
         const bool af_every = af_flip ? (g.frame / 120 & 1) != 0 : !af_old;
         if (which == 0 && d.tex && d.rt < 0 && (d.tex_upscaled || (g.aniso && (af_every || d.tex_min_linear) && d.snap_x != 0 && target < 8))) p.tex_mode |= 32;
+        else if (g.aniso) p.tex_mode |= 128;
         if (g_merge_stat && target == 1) {
             g_ms.passes++;
             g_ms.pipelines += pipeline != bound_pipeline;

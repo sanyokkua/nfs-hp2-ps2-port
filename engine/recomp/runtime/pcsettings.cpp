@@ -456,15 +456,28 @@ bool pc_cheats_on(int section)
     return false;
 }
 
-void pc_cheats_set(int section, bool on)
+static void cheats_changed()
 {
-    for (int i = 0; i < cheat_count(); i++)
-        if (cheat_section(i) == section) cheat_set(i, on);      // off: the entry's +48 cleared, as Cheat Menu's Off did
     // what is on is set again every frame of the menus while cheat_menu is on (cheats_frame); with nothing on it is off
     bool any = false;
     for (int i = 0; i < cheat_count(); i++) any |= g_cfg.cheats[i] != 0;
     g_cfg.cheat_menu = any;
     pc_config_save();
+}
+
+void pc_cheats_set(int section, bool on)
+{
+    for (int i = 0; i < cheat_count(); i++)
+        if (cheat_section(i) == section) cheat_set(i, on);      // off: the entry's +48 cleared, as Cheat Menu's Off did
+    cheats_changed();
+}
+
+bool pc_cheat_on(int entry) { return g_cfg.cheats[entry] != 0; }
+
+void pc_cheat_set(int entry, bool on)
+{
+    if (entry < cheat_count()) cheat_set(entry, on);
+    cheats_changed();
 }
 
 // every frame of the menus: what is on stays on, and F8 opens the pages
