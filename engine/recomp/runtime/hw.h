@@ -10,7 +10,6 @@
 // DMAC (dma.cpp)
 bool dma_io_read(u32 addr, u64 &value);
 bool dma_io_write(u32 addr, u64 value);
-extern volatile u32 g_dmac_pending;     // channels whose interrupt is waiting
 
 // VIF1 (vif.cpp): the VIFcodes of a transfer, for the interrupts and MARK the game waits on
 void vif1_scan(const u32 *words, u32 count);
@@ -24,8 +23,6 @@ void gs_vblank();
 
 // window (window.cpp)
 void window_start();
-int window_dpi_aware();                 // before the window: the process takes the screen's real pixels; what it was (0 unaware, 1 system, 2 per monitor)
-void window_dpi_thread();               // HP2_DPI, for tests: this thread as in a process Windows scales
 void *window_handle();                  // the window to draw to (an HWND), null until it is there
 void window_set_fullscreen(bool fs);    // from any thread; saves hp2.ini
 void window_set_size(int w, int h);     // from any thread; saves hp2.ini; a fullscreen window keeps it for later
@@ -63,4 +60,3 @@ enum {
     INTC_VBLANK_END = 3,
     INTC_VIF1 = 5,
 };
-void raise_intc(int cause);

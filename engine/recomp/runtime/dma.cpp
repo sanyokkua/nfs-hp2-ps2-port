@@ -13,7 +13,6 @@
 
 extern FILE *g_hle_log;
 
-volatile u32 g_dmac_pending;
 
 enum { CH_VIF0, CH_VIF1, CH_GIF, CH_IPU_FROM, CH_IPU_TO, CH_SIF0, CH_SIF1, CH_SIF2,
        CH_SPR_FROM, CH_SPR_TO, NUM_CH };
@@ -63,10 +62,7 @@ static void finish(int ch)
     Chan &c = g_ch[ch];
     __atomic_fetch_and(&c.chcr, ~(u32)CHCR_STR, __ATOMIC_SEQ_CST);
     u32 st = __atomic_or_fetch(&d_stat, 1u << ch, __ATOMIC_SEQ_CST);
-    if (st & (1u << (16 + ch))) {
-        __atomic_fetch_or(&g_dmac_pending, 1u << ch, __ATOMIC_SEQ_CST);
-        __atomic_fetch_or(&g_irq_pending, 1u << 31, __ATOMIC_SEQ_CST);   // delivered with the INTC causes
-    }
+    if (st & (1u << (16 + ch))) raise_dmac(ch);
 }
 
 static void run_chain(int ch)

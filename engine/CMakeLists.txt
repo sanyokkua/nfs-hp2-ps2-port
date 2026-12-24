@@ -5,7 +5,7 @@
 #
 #   tools/build_release.sh                 # gen + configure + build into build/release
 #   cmake -S engine -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/release
-#   ctest --test-dir build/release         # eefloat_soft_test; demo replays with -DHP2_DEMO_TESTS=ON (minutes)
+#   ctest --test-dir build/release         # ee_test; demo replays with -DHP2_DEMO_TESTS=ON (minutes)
 cmake_minimum_required(VERSION 3.24)
 set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0 CACHE STRING "the oldest macOS the game runs on")
 project(nfs_hp2 C CXX)
@@ -31,14 +31,14 @@ endif()
 # takes nfshp2-web's null backends.
 file(STRINGS src/mac/sources.txt HP2_SOURCES REGEX "^[^#]")
 set(RT_COMMON ${HP2_SOURCES})
-list(FILTER RT_COMMON INCLUDE REGEX "^engine/recomp/")
+list(FILTER RT_COMMON INCLUDE REGEX "^(engine/recomp|engine/ps2|games/hp2/(boot|game_fixes|view_test))")
 list(FILTER RT_COMMON EXCLUDE REGEX "native_vk")
 list(TRANSFORM HP2_SOURCES PREPEND ${REPO}/)
 list(TRANSFORM RT_COMMON PREPEND ${REPO}/)
 
 # EE floats: the runtime models the EE's rounding itself; the host must not fuse a*b+c (arm64 clang does by default)
-set(HP2_FLAGS -w -fno-strict-aliasing -ffp-contract=off -include ${MAC}/web/compat_posix.h)
-set(HP2_INCLUDES ${MAC} ${MAC}/web ${RT} ${REPO}/engine/ps2 ${GEN})
+set(HP2_FLAGS -w -fno-strict-aliasing -ffp-contract=off -frounding-math -include ${MAC}/web/compat_posix.h)
+set(HP2_INCLUDES ${MAC} ${MAC}/web ${RT} ${REPO}/engine/ps2 ${REPO}/games/hp2 ${GEN})
 set_source_files_properties(${RT}/native_movie.cpp PROPERTIES COMPILE_OPTIONS -fwrapv)
 # the generated code: big, flat functions; -O1 keeps the compile in minutes (as the reference builds)
 set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS -O1)
@@ -48,17 +48,17 @@ target_compile_options(hp2_gen PRIVATE ${HP2_FLAGS})
 target_include_directories(hp2_gen PRIVATE ${HP2_INCLUDES})
 
 # ---- hp2_headless: no picture, sound pulled in real time and thrown away (tools/demo_check.sh) ----
-add_executable(hp2_headless ${RT_COMMON} ${MAC}/web/setup_host.cpp ${MAC}/web/native_null.cpp ${MAC}/web/audio_null.cpp
+add_executable(hp2_headless ${RT_COMMON} ${MAC}/web/native_null.cpp ${MAC}/web/audio_null.cpp
                ${MAC}/web/host_native.cpp ${MAC}/headless_stubs.cpp $<TARGET_OBJECTS:hp2_gen>)
 target_compile_options(hp2_headless PRIVATE ${HP2_FLAGS})
 target_include_directories(hp2_headless PRIVATE ${HP2_INCLUDES})
 
 # ---- tests ----
 enable_testing()
-add_executable(eefloat_soft_test ${MAC}/eefloat_soft_test.cpp)
-target_compile_options(eefloat_soft_test PRIVATE -ffp-contract=off -frounding-math)
-target_include_directories(eefloat_soft_test PRIVATE ${MAC}/web)
-add_test(NAME eefloat_soft COMMAND eefloat_soft_test)
+add_executable(ee_test ${REPO}/engine/ps2/tests/ee_test.cpp ${REPO}/engine/ps2/ee_float.cpp ${REPO}/engine/ps2/workers.cpp ${REPO}/games/hp2/view_test.cpp)
+target_compile_options(ee_test PRIVATE -O2 -ffp-contract=off -frounding-math)
+target_include_directories(ee_test PRIVATE ${REPO}/engine/ps2 ${REPO}/games/hp2)
+add_test(NAME ee COMMAND ee_test)
 option(HP2_DEMO_TESTS "replay the game's 5 attract demos (needs game/extracted; minutes)" OFF)
 if(HP2_DEMO_TESTS)
     add_test(NAME demo_replays COMMAND ${REPO}/tools/demo_check.sh $<TARGET_FILE:hp2_headless>)

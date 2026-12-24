@@ -3,8 +3,6 @@
 // HP2_KEYSCRIPT / HP2_AUTOPRESS as on Windows). The picture is the page's canvas: its size and fullscreen are the page's.
 #include "hw.h"
 #include "pcconfig.h"
-#include "phase.h"
-#include "host.h"
 #include "pcmenu.h"
 #include "pad.h"
 #include "native.h"
@@ -91,7 +89,6 @@ void window_quit()
 {
     window_rumble(0, 0);            // a pad's motors outlive the program
     pc_save_on_exit();              // the profile's save, as the Windows window's WM_DESTROY does after WM_CLOSE
-    host_log_flush();
     fflush(nullptr);
     _exit(0);
 }
@@ -786,8 +783,6 @@ u16 window_pad2(u8 sticks[4], u8 pressure[12])
 }
 
 // The page has its own pixels (devicePixelRatio): nothing to declare
-int window_dpi_aware() { return 2; }
-void window_dpi_thread() {}
 
 // "The window": the input block made known to the page, and the game told there is one (window_pad reads the keyboard only then)
 void window_start()

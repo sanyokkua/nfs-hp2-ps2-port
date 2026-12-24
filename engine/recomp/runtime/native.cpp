@@ -1,15 +1,13 @@
 // The native renderer, the game's side: the draw lists and the strips (native.h). Addresses and formats
 // were checked on the retail: handoff.md, "Нативный рендер: списки Ecstasy".
 #include "native.h"
-#include "stall.h"
-#include "phase.h"
+#include "view_test.h"
+#include "workers.h"
 static inline unsigned long long __rdtsc() { return __builtin_readcyclecounter(); }   // arm64: the virtual counter
-#include "cores.h"
 
 #include "hw.h"
 #include "pcconfig.h"
 #include "pcmenu.h"
-#include "memwatch.h"
 
 #include <atomic>
 #include <chrono>
@@ -704,30 +702,6 @@ static StripKey strip_key(u32 data, u32 qwords)
     return {ha, hb};
 }
 
-// A strip by its address. The key above costs a read of the whole packet, every frame, and a heavy frame has 40 MB of packets; but nearly
-// all of them are the track's models, which nothing writes once they are loaded. So a packet whose key came out the same a few frames
-// running has its pages watched (memwatch.h), the key made once more under the watch, and from then on, while the pages' generations
-// stand, its place in the cache is taken from here by the address alone. One slot an address: a packet that shares its slot with
-// another seen as often just goes the long way. HP2_NOMEMWATCH: all of them do.
-struct alignas(64) StripSeen {              // one line of the CPU's cache
-    u32 data, qwords;
-    StripKey key;
-    CachedStrip strip;
-    u64 stamp;                              // memwatch_stamp when the key was made under the watch
-    u32 generation;                         // the cache's, when strip was its
-    u8 same;                                // frames running the packet gave this key
-    bool fast;
-};
-static std::vector<StripSeen> g_strip_seen;
-static u64 g_seen_hits;
-static inline StripSeen *strip_seen(u32 data)
-{
-    if (g_strip_seen.empty()) g_strip_seen.resize(1u << 18);
-    // by the address itself, 128 bytes a slot over the 32 MB: a model's strips lie one after another in memory, so their slots do in
-    // the table, and the CPU's own read-ahead sees the run. Two strips in one 128 bytes share a slot (the long way for one of them)
-    return &g_strip_seen[data >> 7 & ((1u << 18) - 1)];
-}
-
 static void cache_flush()
 {
     g_strip_generation++;
@@ -737,11 +711,6 @@ static void cache_flush()
     g_cache_flushes++;
 }
 
-// A strip looked up ahead of the list's reading (look_ahead): known, with its place in the cache, or not found that way.
-struct StripAhead {
-    CachedStrip strip;
-    bool known;
-};
 
 static bool g_double_now;                   // 120 pictures a second: this frame is to be drawn twice (mid_frame)
 static void mid_matrix(NativeDraw &d, u32 strip);
@@ -766,35 +735,12 @@ static void mid_particles(size_t first_draw);
 // the indices, as it was, for comparing.
 static const bool g_ranged = getenv("HP2_INDEXED") == nullptr;
 
-static void add_strip(u32 data, u32 qwords, u32 flags, const StripAhead *ahead = nullptr)
+static void add_strip(u32 data, u32 qwords, u32 flags)
 {
     const bool caching = g_cache_cap && !g_cache_off;
     StripKey key = {};
     const CachedStrip *hit = nullptr;
-    // Known ahead: the table by address is not asked again. (Its slot may have gone to another strip meanwhile, read earlier in this
-    // list; the strip is then still in the cache under its key, at the same place, so what is drawn is the same either way.)
-    const bool ahead_known = ahead && ahead->known;
-    StripSeen *seen = caching && !ahead_known ? strip_seen(data) : nullptr;
-    const bool known = ahead_known || (seen && seen->fast && seen->data == data && seen->qwords == qwords && seen->generation == g_strip_generation &&
-                                       seen->stamp == memwatch_stamp(data, qwords * 16));
-    if (ahead_known) {
-        hit = &ahead->strip;
-        g_seen_hits++;
-        static const bool check = getenv("HP2_AHEADCHECK") != nullptr;
-        if (check) {
-            static u64 checked, bad;
-            const CachedStrip *long_way = strip_find(strip_key(data, qwords));
-            checked++;
-            if (!long_way || long_way->base != hit->base || long_way->count != hit->count || long_way->n != hit->n)
-                if (bad++ < 10) fprintf(g_hle_log, "aheadcheck: a strip at %08x (%u qwords) known ahead as %u+%u is %s the long way\n", data, qwords, hit->base, hit->count,
-                                        long_way ? "another place" : "not in the cache");
-            if (checked % 2000000 == 0) fprintf(g_hle_log, "aheadcheck: %llu strips known ahead checked the long way, %llu differ\n", (unsigned long long)checked, (unsigned long long)bad);
-        }
-    } else if (known) {
-        key = seen->key;
-        hit = &seen->strip;
-        g_seen_hits++;
-    } else if (caching) {
+    if (caching) {
         key = strip_key(data, qwords);
         hit = strip_find(key);
     }
@@ -924,44 +870,6 @@ static void add_strip(u32 data, u32 qwords, u32 flags, const StripAhead *ahead =
         if (caching) g_frame.cache_short += tri_n;
         base = g_frame.dyn_base + (u32)g_frame.vertices.size();
         g_frame.vertices.insert(g_frame.vertices.end(), tri, tri + tri_n);
-    }
-    // what the address is remembered by: the key that keeps coming out the same gets its pages watched
-    if (seen && !known && (hit || (caching && base < g_cache_cap))) {
-        const bool again = seen->data == data && seen->qwords == qwords && seen->key == key;
-        seen->same = again ? (u8)std::min<u32>(seen->same + 1, 255) : 0;
-        seen->data = data;
-        seen->qwords = qwords;
-        seen->key = key;
-        seen->strip = {base, tri_n, n};
-        seen->generation = g_strip_generation;
-        seen->fast = false;
-        if (seen->same >= 2 && memwatch_watch(data, qwords * 16)) {
-            const u64 stamp = memwatch_stamp(data, qwords * 16);
-            if (strip_key(data, qwords) == key) {
-                seen->stamp = stamp;
-                seen->fast = true;
-            }
-        }
-    }
-    if (g_phases_on) {      // TEMP (HP2_PHASES): how the strips of a draw lie in the vertex cache, for draws by ranges instead of indices
-        static u64 strips, joined, draws, cached, verts, frame_at;
-        static u32 last_end, last_draw = ~0u;
-        const u32 this_draw = (u32)g_frame.draws.size();
-        strips++;
-        verts += tri_n;
-        if (base < g_cache_cap) cached++;
-        if (this_draw == last_draw && d.count && base == last_end) joined++;
-        if (!d.count) draws++;
-        last_end = base + tri_n;
-        last_draw = this_draw;
-        if (g_frame_no - frame_at >= 900 && pc_racing()) {
-            fprintf(g_hle_log, "ranges: %u frames: a frame has %llu strips in %llu draws, %llu vertices; %.1f %% of the strips are in the cache, %.1f %% follow the strip before "
-                               "them in the cache: %llu ranges a frame, %.2f a draw\n",
-                    (unsigned)(g_frame_no - frame_at), strips / 900, draws / 900, verts / 900, 100.0 * cached / strips, 100.0 * joined / strips,
-                    (strips - joined) / 900, (double)(strips - joined) / (double)(draws ? draws : 1));
-            strips = joined = draws = cached = verts = 0;
-            frame_at = g_frame_no;
-        }
     }
     if (g_ranged) {
         // the strip's vertices as a range of the GPU's buffer: one range with the strip before it when it lies right after it there
@@ -2758,7 +2666,7 @@ static void gpu_check_motion(u32 system, u32 gp, float elapsed)
     }
 }
 
-// AcidEffectSystem::DoTimeStep(float) (phase.cpp): the system's clock and its steps, the cars' ways, and the port's particles whose
+// AcidEffectSystem::DoTimeStep(float): the system's clock and its steps, the cars' ways, and the port's particles whose
 // time was up a step ago (one that ends in this step is still on its way there in the picture between)
 void native_particles_step(Ctx &c, void (*orig)(Ctx &))
 {
@@ -3224,82 +3132,12 @@ static void mid_frame()
     if (g_mid_auditing && g_double_now && g_frame_no % 1800 == 0) mid_audit_write();
 }
 
-// The list's strips looked up ahead, by the workers (cores.h). A strip seen before is found by its address in a table of 16 MB, a line
-// of the CPU's cache a strip, and a heavy frame has 65 thousand strips: the waits for memory were most of the reading. They are
-// all independent, and the lookup writes nothing (the game's thread stands meanwhile, so nothing writes the game's memory either):
-// the workers do it for the whole list at once, and the reading, still one strip after another in the list's order, takes each
-// answer from g_ahead. A list of fewer than 2048 strips is not worth waking them.
-// OFF unless HP2_LOOKAHEAD=1. Measured 2026-11-14 (demo 4, the user's settings, two pairs of runs one after another): the lists cost
-// 1.37 and 1.18 ms a frame with it, 1.14 and 1.06 without, and the game's thread 75 to 77 bn cycles against 73. The waits for memory
-// were already overlapped by the reading's own prefetch (four nodes ahead), so what the workers save is less than waking them and
-// walking the list twice cost. Checked to give the same strips (HP2_AHEADCHECK=1: 10 million, none differ); kept for a slower
-// processor to be measured on.
-static std::vector<StripAhead> g_ahead;
-static u32 g_ahead_at;                      // the next strip's place in it, as the list is read
-static bool g_ahead_on;
-static u64 g_ahead_lists, g_ahead_strips, g_ahead_known;
-static void look_ahead(u32 list)
-{
-    static const bool off = getenv("HP2_LOOKAHEAD") == nullptr;
-    g_ahead_on = false;
-    if (off || !cores_workers() || !g_cache_cap || g_cache_off || g_cache_checking) return;
-    struct Packet {
-        u32 data, qwords;
-    };
-    static std::vector<Packet> strips;
-    strips.clear();
-    for (u32 node = LW(list); node; node = LW(node)) {
-        const u32 type = LH(node + 4);
-        if (type != EDMA_STRIP && type != EDMA_POLY3D) continue;
-        const u32 count = LH(node + 8);
-        for (u32 i = 0; i < count; i++) strips.push_back({LW(node + 12 + i * 8), LH(node + 10 + i * 8)});
-    }
-    const size_t n = strips.size();
-    if (n < 2048) return;
-    if (g_ahead.size() < n) g_ahead.resize(n);
-    if (g_strip_seen.empty()) strip_seen(0);        // the table made here, not by two workers at once
-    const u32 generation = g_strip_generation;
-    const size_t piece = 1024;
-    jobs_each((int)((n + piece - 1) / piece), [&](int at, int) {
-        const size_t from = (size_t)at * piece, to = std::min(n, from + piece);
-        for (size_t i = from; i < to; i++) {
-            if (i + 8 < to) __builtin_prefetch(strip_seen(strips[i + 8].data));
-            const u32 data = strips[i].data, qwords = strips[i].qwords;
-            const StripSeen *seen = strip_seen(data);
-            StripAhead &a = g_ahead[i];
-            a.known = seen->fast && seen->data == data && seen->qwords == qwords && seen->generation == generation &&
-                      seen->stamp == memwatch_stamp(data, qwords * 16);
-            if (a.known) a.strip = seen->strip;
-        }
-    });
-    g_ahead_at = 0;
-    g_ahead_on = true;
-    g_ahead_lists++;
-    g_ahead_strips += n;
-    if (g_native_stats)
-        for (size_t i = 0; i < n; i++) g_ahead_known += g_ahead[i].known;
-}
-
 void native_read_list(u32 list)
 {
     g_stat.lists++;
-    look_ahead(list);
-    // A strip is known by its address from a table of 16 MB (strip_seen), a line of the CPU's cache a strip, and a heavy frame asks for
-    // 65 thousand of them all over it: each was a wait for memory. So the line of the strip four nodes on is asked for now, and the
-    // wait is over by the strip's turn. (RenderStrips makes a node a strip.)
-    const bool by_address = g_cache_cap && !g_cache_off && !g_ahead_on;
-    u32 ahead = LW(list);
-    const auto ask = [&] {
-        if (!ahead || !by_address) return;
-        const u32 t = LH(ahead + 4);
-        if (t == EDMA_STRIP || t == EDMA_POLY3D) __builtin_prefetch(strip_seen(LW(ahead + 12)));
-    };
-    ask();
-    for (int i = 0; i < 3 && ahead; i++) ahead = LW(ahead), ask();
     const bool owners = !g_owners.empty();
     g_owner = nullptr;
     for (u32 node = LW(list); node; node = LW(node)) {
-        if (ahead) ahead = LW(ahead), ask();
         u32 type = LH(node + 4), data = LW(node + 12);
         if (owners) g_owner = mid_owner_of(node);
         if (g_native_stats) g_nodes_seen[type & 15]++;
@@ -3347,9 +3185,6 @@ void native_read_list(u32 list)
             break;
         case EDMA_POLY3D:                   // the same packet as a strip's: ePoly::Render3D, eEndStrip
         case EDMA_STRIP: {
-            // this node's strips in g_ahead: counted for every node of the kind, drawn or not, as look_ahead counted them
-            const u32 ahead_at = g_ahead_at;
-            if (g_ahead_on) g_ahead_at += LH(node + 8);
             if (g_native_stats && g_target && LW(g_target) < 16) {      // HP2_NATIVESTATS's numbers
                 auto &t = g_by_target[LW(g_target)];
                 t.strips += LH(node + 8);
@@ -3386,14 +3221,13 @@ void native_read_list(u32 list)
                             __builtin_prefetch(p + 128);
                             __builtin_prefetch(p + 192);
                         }
-                    add_strip(LW(node + 12 + i * 8), LH(node + 10 + i * 8), LH(node + 6), g_ahead_on ? &g_ahead[ahead_at + i] : nullptr);
+                    add_strip(LW(node + 12 + i * 8), LH(node + 10 + i * 8), LH(node + 6));
                 }
             }
             break;
         }
         }
     }
-    g_ahead_on = false;
 }
 
 // HP2_NATIVELOG: what the frame had and the numbers step 1 rests on
@@ -3454,15 +3288,12 @@ static std::condition_variable g_render_cv;
 static bool g_render_busy, g_render_started;
 static const bool g_render_sync = getenv("HP2_RENDERSYNC") != nullptr;
 static u32 g_seen_epoch;                    // g_native_epoch as this thread last took note of it
-void ee_float_mode_here();
 void pc_heap_report(u32 frame);
 
 static void render_thread()
 {
-    stall_render_thread();
-    phase_thread("renderer");
-    cores_thread(CORE_RENDER);
-    ee_float_mode_here();                   // the Vulkan side's own sums as they were on the game's thread: cut toward zero
+    thread_start("renderer", ThreadIs::on_time);
+    ee::host_mode();                   // the Vulkan side's own sums as they were on the game's thread: cut toward zero
     for (;;) {
         {
             std::unique_lock<std::mutex> lock(g_render_mx);
@@ -3480,7 +3311,6 @@ static void render_thread()
 void native_render_wait()
 {
     if (!g_render_started) return;
-    Phase timed(PH_WAIT_RENDER);
     std::unique_lock<std::mutex> lock(g_render_mx);
     g_render_cv.wait(lock, [] { return !g_render_busy; });
 }
@@ -3659,9 +3489,7 @@ void native_end_frame()
     g_frame.epoch = g_seen_epoch;
     g_frame.cache_top = g_cache_top;
     hand_over();
-    memwatch_frame();
     pc_heap_report(g_frame_no);
-    stall_test();             // HP2_HEAPLOG
     g_aspect_now = pc_aspect();
     g_frame.list_ms = 0;
     // the GPU's cache is not what this thread took it for (a frame did not reach it): this side of it emptied. The frames made
@@ -3690,16 +3518,6 @@ void native_end_frame()
     if (g_frame_no % 600 == 0 && getenv("HP2_NATIVELOG")) {
         fprintf(g_hle_log, "native: vertex cache %u of %u vertices used, %llu hits, %llu new, %llu emptyings%s\n", g_cache_top, g_cache_cap,
                 (unsigned long long)g_cache_hits, (unsigned long long)g_cache_misses, (unsigned long long)g_cache_flushes, g_cache_off ? " (off)" : "");
-        u64 faults;
-        u32 watched, busy;
-        memwatch_stats(&faults, &watched, &busy);
-        fprintf(g_hle_log, "native: strips by address: %llu of the hits; %u pages watched, %u left alone, %llu watches taken off by writes\n",
-                (unsigned long long)g_seen_hits, watched, busy, (unsigned long long)faults);
-        u64 tex_vouched, tex_summed, tex_bad;
-        native_texture_watch_stats(&tex_vouched, &tex_summed, &tex_bad);
-        fprintf(g_hle_log, "native: textures asked for: %llu known unchanged by their pages, %llu summed", (unsigned long long)tex_vouched, (unsigned long long)tex_summed);
-        if (getenv("HP2_TEXWATCHCHECK")) fprintf(g_hle_log, "; texwatchcheck: %llu not what their sum says", (unsigned long long)tex_bad);
-        fputc(10, g_hle_log);
         if (g_cache_checking) fprintf(g_hle_log, "native: vcachecheck: %llu hits not what they should be\n", (unsigned long long)g_cache_check_bad);
     }
     g_frame_no++;
@@ -3724,7 +3542,6 @@ void HOOK_AttachDmaDataListMain__FP9eDmaChainP12eDmaDataListP8DMAState(Ctx &c, v
     // What the game does next is to turn the list into packets for VU1 and the GS, and nothing reads those: the list is what is drawn.
     // HP2_KEEPPACKETS=1 builds them all the same.
     const auto t0 = std::chrono::steady_clock::now();
-    Phase timed(PH_LISTS);
     native_read_list(c.r[5].w[0]);
     g_frame.list_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     static const bool keep = getenv("HP2_KEEPPACKETS") != nullptr;
@@ -4480,7 +4297,6 @@ void HOOK_RenderLayer__20FlailerRenderManageriP5eView(Ctx &c, void (*orig)(Ctx &
         if (g_frame.wide) find_lines(c.r[4].w[0]);
         else g_poly_line.clear();
     }
-    Phase timed(PH_HUD);
     orig(c);
 }
 
@@ -4529,7 +4345,6 @@ void HOOK_AddData__12eDmaDataListUsPvUsUs(Ctx &c, void (*orig)(Ctx &))
 // lists, the alpha keys and their depth, the blended copies). eDmaDataList's AddData, SetLocalWorldMatrix, SetLightContext and
 // SetLightMaterial (0x104a20, 0x104b88, 0x104c18, 0x104bd0) are done in place, with their counters and frame memory as theirs.
 // HP2_NORSNATIVE=1: the game's code. HP2_RSCHECK=<n>: every n-th call runs both on the same memory and compares all of it after
-// (run it with HP2_NOMEMWATCH=1: the check writes every page back).
 void F_0010c878(Ctx &c);                    // eModel::ApplyReplacementTextureTable
 void F_00105838(Ctx &c);                    // eGetCurrentRenderTarget
 void F_00107ca8(Ctx &c);                    // eGetCurrentView
@@ -4722,7 +4537,6 @@ static void render_strips_native(Ctx &c)
 // Both on the same memory: the game's first, then everything put back and the port's, and the two outcomes compared, the game's 32 MB
 // and the PC's memory past them whole. The dead stack below the frame is the one thing that may differ (the callees save other
 // registers there). The game goes on with its own outcome.
-extern bool g_eie;
 static void render_strips_check(Ctx &c, void (*orig)(Ctx &))
 {
     static std::vector<u8> before, after;
@@ -4733,8 +4547,8 @@ static void render_strips_check(Ctx &c, void (*orig)(Ctx &))
     after.resize(total);
     const Ctx c0 = c;
     const u32 strips0 = g_added_strips, sp = c.r[29].w[0];
-    const bool eie = g_eie;
-    g_eie = false;                          // no interrupt's handler in between: it would be in one outcome and not the other
+    const bool held = g_interrupts_off;
+    g_interrupts_off = true;                          // no interrupt's handler in between: it would be in one outcome and not the other
     memcpy(before.data(), g_ram, total);
     memcpy(spr_before, g_spr, sizeof spr_before);
     orig(c);
@@ -4780,7 +4594,7 @@ static void render_strips_check(Ctx &c, void (*orig)(Ctx &))
     memcpy(g_ram, after.data(), total);
     memcpy(g_spr, spr_after, sizeof spr_after);
     c = c1;
-    g_eie = eie;
+    g_interrupts_off = held;
 }
 
 void HOOK_RenderStrips__6eModelP8bMatrix4P13eLightContextUiT1(Ctx &c, void (*orig)(Ctx &))
@@ -4798,7 +4612,6 @@ void HOOK_RenderStrips__6eModelP8bMatrix4P13eLightContextUiT1(Ctx &c, void (*ori
             return;
         }
     }
-    Phase timed(PH_STRIPS);
     render_strips_native(c);
 }
 
@@ -4875,14 +4688,6 @@ static void speed_trace(Ctx &c, u32 world, int n, float step, float wt)
 
 // HP2_SPEEDLOG=1: every car once a second, for comparing frame rates: the distance it has gone, its top speed, its sharpest change of speed,
 // and any speed that is not a number. World's table: count +28, cars +44; a car's ForwardSpeed +960 (tPursuit::GetSpeedMPHOrKPH)
-bool stall_world(unsigned &clock_bits, unsigned &paused, unsigned &slow)
-{
-    if (!g_pc_ctx || !pc_racing() || pc_input_mode() != 2 || pc_race_menu() || pc_replay_playing()) return false;
-    const u32 gp = g_pc_ctx->r[28].w[0], rm = LW(gp - 22440);
-    clock_bits = LW(gp - 19572);            // WorldTimeSeconds
-    paused = rm ? LW(rm + 16) : 0, slow = rm ? LW(rm + 20) : 0;
-    return true;
-}
 
 static void speed_log(Ctx &c)
 {
@@ -5828,12 +5633,12 @@ void HOOK_Render__13CarRenderInfoP5eViewPC8bVector3PC8bMatrix4P8bMatrix4T4Uii(Ct
 // division it makes for the size in pixels, both of the slow kind (a table of 2 MB, the divider's 25 steps).
 // Here: the same statements for the vectors (the same VU0 and FPU helpers), the port's own code for the rest, and the size in pixels
 // by das_pixels below. HP2_NODASNATIVE=1: the game's code. HP2_DASCHECK=<n>: every n-th call runs both on the same memory and
-// compares it all (with HP2_NOMEMWATCH=1), and every size in pixels is made both ways and compared.
+// compares it all, and every size in pixels is made both ways and compared.
 void F_0010ccb0(Ctx &c);                    // ClassifyAABB(min, max, matrix)
 void F_0014fda8(Ctx &c);                    // CreateFacadeMatrix(out, position, camera)
 
 static inline s32 das_cvt(float v) { return (s32)(v >= 2147483647.0f ? 0x7FFFFFFFu : v <= -2147483648.0f ? 0x80000000u : (u32)(s32)v); }
-static inline bool das_normal(float f) { return (ee_bits(f) >> 23 & 255) - 1 < 254; }
+static inline bool das_normal(float f) { return (ee::bits(f) >> 23 & 255) - 1 < 254; }
 static u64 g_das_quick, g_das_exact, g_das_wrong;
 static thread_local bool t_das_count = true;    // a worker does not count: the counters are the game's thread's
 
@@ -5841,12 +5646,12 @@ static thread_local bool t_das_count = true;    // a worker does not count: the 
 // the EE's root, subtraction, multiplication and division.
 static s32 das_pixels_exact(float len2, float reach, float h)
 {
-    const float away = ee_sub(ee_sqrt(len2), reach);
-    return das_cvt(EE_LT(reach, away) ? ee_div(ee_mul(reach, h), away) : h);
+    const float away = ee::sub(ee::sqrt(len2), reach);
+    return das_cvt(reach < away ? ee::div(ee::mul(reach, h), away) : h);
 }
 
 // The same number without the EE's root and divider. Each of the two gives the host's result cut toward zero or one unit in the last
-// place more (eefloat.h), so there are at most four values the EE's size can be, all cheap; the size is a whole number, and unless one
+// place more (ee_float.h), so there are at most four values the EE's size can be, all cheap; the size is a whole number, and unless one
 // of them falls on the other side of a whole number (once in tens of thousands) they all say the same. Then that is the answer, and
 // else the exact way is taken.
 static s32 das_pixels(float len2, float reach, float h)
@@ -5862,23 +5667,23 @@ static s32 das_pixels(float len2, float reach, float h)
             else if (v != quick) sure = false;
         };
         for (u32 up = 0; up < 2 && sure; up++) {
-            const float away = ee_sub(ee_float(ee_bits(root) + up), reach);
-            if (!EE_LT(reach, away)) {
+            const float away = ee::sub(ee::number(ee::bits(root) + up), reach);
+            if (!(reach < away)) {
                 take(das_cvt(h));
                 continue;
             }
-            const float top = ee_mul(reach, h);
+            const float top = ee::mul(reach, h);
             if (!das_normal(away) || !das_normal(top)) {
                 sure = false;
                 break;
             }
             const float q = top / away;
-            if (!das_normal(q) || !das_normal(ee_float(ee_bits(q) + 1))) {
+            if (!das_normal(q) || !das_normal(ee::number(ee::bits(q) + 1))) {
                 sure = false;
                 break;
             }
             take(das_cvt(q));
-            take(das_cvt(ee_float(ee_bits(q) + 1)));
+            take(das_cvt(ee::number(ee::bits(q) + 1)));
         }
     }
     if (sure && !verify) {
@@ -5890,11 +5695,24 @@ static s32 das_pixels(float len2, float reach, float h)
     if (sure) {
         g_das_quick++;
         if (exact != quick && g_das_wrong++ < 20)
-            fprintf(g_hle_log, "dascheck: size %d, the exact way %d (len2 %08x reach %08x h %08x)\n", quick, exact, ee_bits(len2), ee_bits(reach), ee_bits(h));
+            fprintf(g_hle_log, "dascheck: size %d, the exact way %d (len2 %08x reach %08x h %08x)\n", quick, exact, ee::bits(len2), ee::bits(reach), ee::bits(h));
     } else {
         g_das_exact++;
     }
     return exact;
+}
+
+// Where an object stands from the camera: false when it is behind it by more than its own reach (and four units more). Otherwise the
+// square of its distance, and that reach. DrawAScenery's own statements, in the game's arithmetic.
+static bool scenery_in_front(u32 cull, u32 inst, u32 kind, float &distance2, float &reach)
+{
+    VF camera, along, place;
+    camera.q = LQ(cull + 160), along.q = LQ(cull + 176), place.q = LQ(inst + 16);
+    const VF way = {.v = ee::sub(place.v, camera.v)}, deep = {.v = ee::mul(way.v, along.v)}, square = {.v = ee::mul(way.v, way.v)};
+    reach = ee::add(ee::number(LW(kind + 36)), 4.0f);
+    if (ee::add(ee::add(deep.f[0], deep.f[1]), deep.f[2]) < -reach) return false;
+    distance2 = ee::add(ee::add(square.f[0], square.f[1]), square.f[2]);
+    return true;
 }
 
 static void draw_a_scenery_native(Ctx &c)
@@ -5914,8 +5732,8 @@ static void draw_a_scenery_native(Ctx &c)
         // the object's box against the view: 1 partly in sight, 2 wholly, 0 not
         for (u32 i = 0; i < 3; i++) {
             const float lo = (float)(s32)(s16)LH(inst + i * 2), hi = (float)(s32)(s16)LH(inst + 6 + i * 2);
-            SW(sp + i * 4, ee_bits(lo));
-            SW(sp + 16 + i * 4, ee_bits(hi));
+            SW(sp + i * 4, ee::bits(lo));
+            SW(sp + 16 + i * 4, ee::bits(hi));
         }
         rs_arg(c, 4, sp);
         rs_arg(c, 5, sp + 16);
@@ -5928,29 +5746,8 @@ static void draw_a_scenery_native(Ctx &c)
     const u32 kind = LW(header + 20) + (u32)((s32)(s16)LH(inst + 12) * 40);
     const u32 flags = (u32)(s32)(s16)LH(inst + 14);
     if (flags & LW(cull + 132) & 255) return leave();
-    // the way from the camera to the object, along the view and in length: the game's statements
-    op_lqc2(c, 1, cull + 160);
-    op_lqc2(c, 3, inst + 16);
-    c.f[1].u = LW(kind + 36);
-    VU_vsub(c, 0x4be118ecu);
-    c.f[0].u = 0x40800000u;
-    op_lqc2(c, 2, cull + 176);
-    SQ(sp, c.vf[3].q);
-    FPU_add_s(c, 2, 1, 0);
-    op_lqc2(c, 3, sp);
-    VU_vmul(c, 0x4bc218aau);
-    VU_vaddy(c, 0x4b021041u);
-    VU_vaddz(c, 0x4b020842u);
-    FPU_neg_s(c, 1, 2, 0);
-    c.f[0].u = ee_bits(c.vf[1].f[0]);
-    FPU_c_lt_s(c, 0, 0, 1);
-    s32 pixels = 0;
-    if (!(c.fcr31 & FCR31_C)) {
-        VU_vmul(c, 0x4bc3186au);
-        VU_vaddy(c, 0x4b010881u);
-        VU_vaddz(c, 0x4b011082u);
-        pixels = das_pixels(c.vf[2].f[0], ee_float(c.f[2].u), ee_float(LW(cull + 192)));
-    }
+    float distance2, reach;
+    const s32 pixels = scenery_in_front(cull, inst, kind, distance2, reach) ? das_pixels(distance2, reach, ee::number(LW(cull + 192))) : 0;
     if (pixels < 2) return leave();
     // the first of the three models the object is large enough for, and has
     u32 model = 0;
@@ -5989,25 +5786,23 @@ static void draw_a_scenery_native(Ctx &c)
     SW(gp - 19388, top);
     const u32 matrix = pos;
     if ((s8)LB(kind + (u32)lod + 32)) {
-        op_lqc2(c, 1, inst + 16);
-        SQ(sp, c.vf[1].q);
+        SQ(sp, LQ(inst + 16));
         rs_arg(c, 4, matrix);
         rs_arg(c, 5, sp);
         rs_arg(c, 6, cull + 160);
         c.r[31].d[0] = 0x1500d0;
         F_0014fda8(c);
     } else {
-        const float unit = ee_float(0x38800000u);       // 2^-14
+        const float unit = ee::number(0x38800000u);       // 2^-14
         for (u32 row = 0; row < 3; row++) {
             SW(matrix + row * 16 + 12, 0);
             for (u32 col = 0; col < 3; col++)
-                SW(matrix + row * 16 + col * 4, ee_bits(ee_mul((float)(s32)(s16)LH(inst + 28 + row * 6 + col * 2), unit)));
+                SW(matrix + row * 16 + col * 4, ee::bits(ee::mul((float)(s32)(s16)LH(inst + 28 + row * 6 + col * 2), unit)));
         }
     }
-    op_lqc2(c, 1, inst + 16);
-    SQ(matrix + 48, c.vf[1].q);
+    SQ(matrix + 48, LQ(inst + 16));
     SW(matrix + 60, 0x3f800000u);
-    if ((u32)(s32)(s16)LH(inst + 14) & LW(cull + 132) & 256) SW(matrix + 56, ee_bits(ee_add(ee_float(LW(matrix + 56)), 2.0f)));
+    if ((u32)(s32)(s16)LH(inst + 14) & LW(cull + 132) & 256) SW(matrix + 56, ee::bits(ee::add(ee::number(LW(matrix + 56)), 2.0f)));
     const u32 slot = LW(cull + 140);
     if (less(slot, LW(cull + 144))) {
         SW(cull + 140, slot + 8);
@@ -6029,8 +5824,8 @@ static void native_ab_check(Ctx &c, void (*orig)(Ctx &), void (*mine)(Ctx &), co
     after.resize(total);
     const Ctx c0 = c;
     const u32 sp = c.r[29].w[0];
-    const bool eie = g_eie;
-    g_eie = false;
+    const bool held = g_interrupts_off;
+    g_interrupts_off = true;
     memcpy(before.data(), g_ram, total);
     memcpy(spr_before, g_spr, sizeof spr_before);
     orig(c);
@@ -6072,7 +5867,7 @@ static void native_ab_check(Ctx &c, void (*orig)(Ctx &), void (*mine)(Ctx &), co
     memcpy(g_ram, after.data(), total);
     memcpy(g_spr, spr_after, sizeof spr_after);
     c = c1;
-    g_eie = eie;
+    g_interrupts_off = held;
 }
 
 static void draw_a_scenery(Ctx &c, void (*orig)(Ctx &))
@@ -6233,7 +6028,6 @@ static u32 g_draw_table_peak;
 // memory are then what the game's own walk leaves, to the byte (HP2_CULLCHECK=<n>: every n-th view is culled both ways and the
 // whole memory compared). The other views (the mirror, the six of the reflections: a few dozen objects) are decided the same way
 // on the game's thread. HP2_NOCULLNATIVE=1: the game's walk, as it was.
-u32 hot_classify_aabb(const float lo[3], const float hi[3], u32 matrix);
 void F_00150950(Ctx &c);                    // GrandSceneryCullInfo::WhatSectionsShouldWeDraw(out, max, cull info)
 
 struct CullKept {
@@ -6245,13 +6039,13 @@ struct CullSection {
     std::vector<CullKept> kept;
 };
 static std::vector<CullSection> g_cull_sections;
-static Ctx g_cull_ctx[16];                  // a worker's registers for the game's vector arithmetic: one a slot of jobs_run
 
 // One section: TreeCull's walk and DrawAScenery's decisions, into s.kept in the game's order. w is the caller's own registers.
-static void cull_section(Ctx &w, CullSection &s, u32 cull, u32 h_bits, bool max_detail)
+static void cull_section(CullSection &s, u32 cull, u32 h_bits, bool max_detail)
 {
     const u32 header = s.header, tree = LW(header + 36), instances = LW(header + 28), kinds = LW(header + 20);
     const u32 hide = LW(cull + 132);
+    const ViewMatrix view = view_matrix(cull + 64);
     s.kept.clear();
     u32 nodes[128];
     u8 states[128];
@@ -6266,7 +6060,7 @@ static void cull_section(Ctx &w, CullSection &s, u32 cull, u32 h_bits, bool max_
         if (state == 1) {
             float lo[3], hi[3];
             for (u32 i = 0; i < 3; i++) lo[i] = (float)(s32)(s16)LH(node + i * 2), hi[i] = (float)(s32)(s16)LH(node + 6 + i * 2);
-            state = hot_classify_aabb(lo, hi, cull + 64) & 255;
+            state = view_test(lo, hi, view) & 255;
         }
         if (!state) continue;
         const s32 count = (s32)(s16)LH(node + 12);
@@ -6286,34 +6080,14 @@ static void cull_section(Ctx &w, CullSection &s, u32 cull, u32 h_bits, bool max_
             if (st == 1) {
                 float lo[3], hi[3];
                 for (u32 k = 0; k < 3; k++) lo[k] = (float)(s32)(s16)LH(inst + k * 2), hi[k] = (float)(s32)(s16)LH(inst + 6 + k * 2);
-                st = hot_classify_aabb(lo, hi, cull + 64);
+                st = view_test(lo, hi, view);
                 if (!st) continue;
             }
             const u32 kind = kinds + (u32)((s32)(s16)LH(inst + 12) * 40);
             const u32 flags = (u32)(s32)(s16)LH(inst + 14);
             if (flags & hide & 255) continue;
-            // the way from the camera to the object, along the view and in length: the game's statements, on this thread's registers.
-            // (The game stores vf3 on its stack after the subtraction and reads it back: the same value, so not here.)
-            op_lqc2(w, 1, cull + 160);
-            op_lqc2(w, 3, inst + 16);
-            w.f[1].u = LW(kind + 36);
-            VU_vsub(w, 0x4be118ecu);
-            w.f[0].u = 0x40800000u;
-            op_lqc2(w, 2, cull + 176);
-            FPU_add_s(w, 2, 1, 0);
-            VU_vmul(w, 0x4bc218aau);
-            VU_vaddy(w, 0x4b021041u);
-            VU_vaddz(w, 0x4b020842u);
-            FPU_neg_s(w, 1, 2, 0);
-            w.f[0].u = ee_bits(w.vf[1].f[0]);
-            FPU_c_lt_s(w, 0, 0, 1);
-            s32 pixels = 0;
-            if (!(w.fcr31 & FCR31_C)) {
-                VU_vmul(w, 0x4bc3186au);
-                VU_vaddy(w, 0x4b010881u);
-                VU_vaddz(w, 0x4b011082u);
-                pixels = das_pixels(w.vf[2].f[0], ee_float(w.f[2].u), ee_float(h_bits));
-            }
+            float distance2, reach;
+            const s32 pixels = scenery_in_front(cull, inst, kind, distance2, reach) ? das_pixels(distance2, reach, ee::number(h_bits)) : 0;
             if (pixels < 2) continue;
             // the first of the three models the object is large enough for, and has. Level of Detail at Maximum: the first model at
             // any size, where the kind has one (HOOK_DrawAScenery sets its FarClipSize[0] to 0 for the call)
@@ -6365,25 +6139,23 @@ static void cull_keep(Ctx &c, u32 cull, const CullKept &k, u32 sp)
     SW(gp - 19388, top);
     const u32 matrix = pos;
     if (k.how == 2) {
-        op_lqc2(c, 1, inst + 16);
-        SQ(sp, c.vf[1].q);
+        SQ(sp, LQ(inst + 16));
         rs_arg(c, 4, matrix);
         rs_arg(c, 5, sp);
         rs_arg(c, 6, cull + 160);
         c.r[31].d[0] = 0x1500d0;
         F_0014fda8(c);
     } else {
-        const float unit = ee_float(0x38800000u);       // 2^-14
+        const float unit = ee::number(0x38800000u);       // 2^-14
         for (u32 row = 0; row < 3; row++) {
             SW(matrix + row * 16 + 12, 0);
             for (u32 col = 0; col < 3; col++)
-                SW(matrix + row * 16 + col * 4, ee_bits(ee_mul((float)(s32)(s16)LH(inst + 28 + row * 6 + col * 2), unit)));
+                SW(matrix + row * 16 + col * 4, ee::bits(ee::mul((float)(s32)(s16)LH(inst + 28 + row * 6 + col * 2), unit)));
         }
     }
-    op_lqc2(c, 1, inst + 16);
-    SQ(matrix + 48, c.vf[1].q);
+    SQ(matrix + 48, LQ(inst + 16));
     SW(matrix + 60, 0x3f800000u);
-    if ((u32)(s32)(s16)LH(inst + 14) & LW(cull + 132) & 256) SW(matrix + 56, ee_bits(ee_add(ee_float(LW(matrix + 56)), 2.0f)));
+    if ((u32)(s32)(s16)LH(inst + 14) & LW(cull + 132) & 256) SW(matrix + 56, ee::bits(ee::add(ee::number(LW(matrix + 56)), 2.0f)));
     const u32 slot = LW(cull + 140);
     if (less(slot, LW(cull + 144))) {
         SW(cull + 140, slot + 8);
@@ -6406,8 +6178,6 @@ static u64 g_cull_views, g_cull_parallel, g_cull_sections_n, g_cull_kept;
 // which goes through fInvertMatrix), the model not known to be wholly in sight (that way is two stores). Any other model, and any
 // call not found here, goes to the game's function. HP2_VISCHECK=1: the game's function runs as well, every time, and its table
 // is compared with the list. HP2_NOVISAHEAD=1: the game's function alone.
-u32 hot_classify_aabb_host(const float lo[3], const float hi[3], const float matrix[16]);
-void hot_mul_matrix(float out[16], u32 a_addr, u32 b_addr);
 
 struct VisAhead {
     u32 model, matrix;                      // what DetermineVisibleStrips is called with
@@ -6434,15 +6204,13 @@ static void vis_ahead(VisAhead &v, u32 view, int slot)
     v.count = 0;
     v.result = 0;
     const u32 solid = LW(v.model + 12);
-    float lo[3], hi[3], screen[16];
+    float lo[3], hi[3];
     memcpy(lo, host(solid + 64), 12);
     memcpy(hi, host(solid + 80), 12);
-    hot_mul_matrix(screen, v.matrix, LW(view + 80));        // CalculateLocalToScreenClip
-    u32 klass = hot_classify_aabb_host(lo, hi, screen);
+    const ViewMatrix model = view_matrix(v.matrix), screen = view_product(model, view_matrix(LW(view + 80)));        // CalculateLocalToScreenClip
+    u32 klass = view_test(lo, hi, screen);
     if (klass == 1) {
-        float clip[16];
-        hot_mul_matrix(clip, v.matrix, LW(view + 72));       // CalculateLocalToClip
-        klass = hot_classify_aabb_host(lo, hi, clip);
+        klass = view_test(lo, hi, view_product(model, view_matrix(LW(view + 72))));     // CalculateLocalToClip
     }
     const s32 n = (s32)(s16)LH(solid + 52);
     if (klass == 2) {
@@ -6457,7 +6225,7 @@ static void vis_ahead(VisAhead &v, u32 view, int slot)
             float slo[3], shi[3];
             memcpy(slo, host(strip + 16), 12);
             memcpy(shi, host(strip + 32), 12);
-            const u32 c = hot_classify_aabb_host(slo, shi, screen);
+            const u32 c = view_test(slo, shi, screen);
             if (c) runs.push_back({strip, (u16)c, 1});
         }
         v.result = 1;
@@ -6469,9 +6237,8 @@ static void vis_ahead(VisAhead &v, u32 view, int slot)
 void HOOK_StuffScenery__20GrandSceneryCullInfoP5eView(Ctx &c, void (*orig)(Ctx &))
 {
     static const bool off = getenv("HP2_NOVISAHEAD") != nullptr;
-    Phase timed(PH_SCENERY);
     g_vis_on = false;
-    if (!off && cores_workers()) {
+    if (!off && run_slots() > 1) {
         const u32 self = c.r[4].w[0], view = c.r[5].w[0], gp = c.r[28].w[0];
         g_vis.clear();
         // the view's part of the table, as StuffScenery finds it: the cull info whose view this is
@@ -6492,7 +6259,7 @@ void HOOK_StuffScenery__20GrandSceneryCullInfoP5eView(Ctx &c, void (*orig)(Ctx &
         if (g_vis.size() >= 48 && LW(gp - 24892) == view) {
             for (auto &r : g_vis_runs) r.clear();
             const size_t n = g_vis.size(), piece = 24;
-            jobs_each((int)((n + piece - 1) / piece), [&](int at, int slot) {
+            run_pieces((int)((n + piece - 1) / piece), [&](int at, int slot) {
                 const size_t from = (size_t)at * piece, to = std::min(n, from + piece);
                 for (size_t k = from; k < to; k++) vis_ahead(g_vis[k], view, slot & 15);
             });
@@ -6506,7 +6273,6 @@ void HOOK_StuffScenery__20GrandSceneryCullInfoP5eView(Ctx &c, void (*orig)(Ctx &
 
 void HOOK_DetermineVisibleStrips__6eModelPC8bMatrix4ii(Ctx &c, void (*orig)(Ctx &))
 {
-    Phase timed(PH_VISIBILITY);
     static const bool check = getenv("HP2_VISCHECK") != nullptr;
     const VisAhead *v = nullptr;
     if (g_vis_on && !c.r[6].w[0] && c.r[7].w[0] == 1) {
@@ -6519,16 +6285,6 @@ void HOOK_DetermineVisibleStrips__6eModelPC8bMatrix4ii(Ctx &c, void (*orig)(Ctx 
                 break;
             }
         if (!v) g_vis_missed++;
-    }
-    if (g_phases_on) {      // TEMP (HP2_PHASES): how many of the calls find their answer ahead
-        static u64 calls, found, at;
-        calls++;
-        found += v != nullptr;
-        if (g_frame_no - at >= 900 && pc_racing()) {
-            fprintf(g_hle_log, "visahead: %llu calls a frame, %llu of them answered ahead\n", calls / 900, found / 900);
-            calls = found = 0;
-            at = g_frame_no;
-        }
     }
     if (!v) {
         orig(c);
@@ -6605,20 +6361,16 @@ static void cull_view_native(Ctx &c)
     const bool max_detail = max_detail_now();
     g_cull_views++;
     g_cull_sections_n += n;
-    if (player && n >= 6 && cores_workers()) {
+    if (player && n >= 6 && run_slots() > 1) {
         g_cull_parallel++;
-        jobs_each((int)n, [&](int i, int slot) {
-            Ctx &w = g_cull_ctx[slot & 15];
-            w = c;
+        run_pieces((int)n, [&](int i, int) {
             const bool counting = t_das_count;
             t_das_count = false;
-            cull_section(w, g_cull_sections[(size_t)i], cull, h_bits, max_detail);
+            cull_section(g_cull_sections[(size_t)i], cull, h_bits, max_detail);
             t_das_count = counting;
         });
     } else {
-        Ctx &w = g_cull_ctx[0];
-        w = c;
-        for (size_t i = 0; i < n; i++) cull_section(w, g_cull_sections[i], cull, h_bits, max_detail);
+        for (size_t i = 0; i < n; i++) cull_section(g_cull_sections[i], cull, h_bits, max_detail);
     }
     // what the game's memory gets, in the game's order
     rs_arg(c, 29, frame - 128);
@@ -6662,26 +6414,8 @@ void HOOK_CullView__20GrandSceneryCullInfoP15SceneryCullInfo(Ctx &c, void (*orig
         if (cur >= table && cur < end) SW(cull + 144, end);
     }
     const u32 before_cur = LW(cull + 140);
-    const unsigned long long cull_t0 = g_phases_on ? __rdtsc() : 0;
     cull_view(c, orig);
     const u32 cur = LW(cull + 140);
-    if (g_phases_on) {      // TEMP (HP2_PHASES): the culling by view, for stage 3 of the plan for more than one core
-        static unsigned long long tsc[16], kept[16], calls[16], frames_at;
-        const u32 view = LW(cull + 128), id = view ? LW(view) & 15 : 0;
-        tsc[id] += __rdtsc() - cull_t0;
-        kept[id] += (cur - before_cur) / 8;
-        calls[id]++;
-        if (g_frame_no - frames_at >= 900 && pc_racing()) {
-            unsigned long long all = 0;
-            for (int i = 0; i < 16; i++) all += tsc[i];
-            fprintf(g_hle_log, "cullviews: %u frames:", (unsigned)(g_frame_no - frames_at));
-            for (int i = 0; i < 16; i++)
-                if (calls[i]) fprintf(g_hle_log, " view %d: %.1f %% of the culling, %llu calls, %llu objects kept a call;", i, 100.0 * (double)tsc[i] / (double)(all ? all : 1), calls[i], kept[i] / calls[i]);
-            fprintf(g_hle_log, "\n");
-            memset(tsc, 0, sizeof tsc), memset(kept, 0, sizeof kept), memset(calls, 0, sizeof calls);
-            frames_at = g_frame_no;
-        }
-    }
     {   // TEMP: HP2_VIEWLOG=1, each view's planes and what the culling kept for it
         static const bool on = getenv("HP2_VIEWLOG") != nullptr;
         const u32 view = LW(cull + 128);
@@ -6889,11 +6623,8 @@ void HOOK_eDisplayFrame__Fv(Ctx &c, void (*orig)(Ctx &))
         }
     }
     {
-        Phase timed(PH_DISPLAY);
         orig(c);
     }
-    phase_view(-1);
-    phase_frame();
     if (diag && pc_racing()) {
         u32 draws = 0, verts = 0;
         for (const NativeDraw &d : g_frame.draws)
@@ -6907,4 +6638,13 @@ void HOOK_eDisplayFrame__Fv(Ctx &c, void (*orig)(Ctx &))
     }
     limits_frame(c);
     native_end_frame();
+}
+
+void HOOK_DoTimeStep__16AcidEffectSystemf(Ctx &c, void (*orig)(Ctx &)) { native_particles_step(c, orig); }
+void HOOK_RenderEffects__16AcidEffectSystemP5eView(Ctx &c, void (*orig)(Ctx &))
+{
+    if (native_particles_draw(c)) return;       // Particles: Advanced or High: the port makes the sprites
+    const u32 from = native_particles_begin(c); // what this call puts into the frame's memory is the particles'
+    orig(c);
+    native_particles_end(c, from);
 }

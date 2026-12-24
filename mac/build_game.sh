@@ -44,7 +44,7 @@ compile() {        # <libs> <work> <out>
   # the settings menu's font, compiled in: the .ttf's bytes as "0x.., " text (overlay/overlay.cmake makes the same file)
   /usr/bin/xxd -i < "$src/overlay/fonts/Roboto-Medium.ttf" > "$OBJ/generated/overlay_font.inc" || die "The settings menu's font could not be read."
   # one flag a line, as engine/CMakeLists.txt has them for the hp2 target (tests/test_build_game.py compares)
-  printf '%s\n' -isysroot "$sdk" -std=c++17 -arch arm64 -mmacosx-version-min=15.0 -w -fno-strict-aliasing -ffp-contract=off \
+  printf '%s\n' -isysroot "$sdk" -std=c++17 -arch arm64 -mmacosx-version-min=15.0 -w -fno-strict-aliasing -ffp-contract=off -frounding-math \
     -include "$src/engine/src/mac/web/compat_posix.h" -DHP2_HOST_MAIN '-DOVERLAY_PREFIX="HP2"' \
     "-DOVERLAY_PORT_VERSION=\"$(head -1 "$src/VERSION")\"" -DIMGUI_IMPL_VULKAN_NO_PROTOTYPES \
     "-I$src/engine/src/mac" "-I$src/engine/src/mac/web" "-I$src/engine/recomp/runtime" "-I$src/engine/ps2" "-I$src/engine/work/recomp/gen" \

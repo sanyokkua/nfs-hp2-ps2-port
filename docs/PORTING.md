@@ -23,7 +23,7 @@ Disc: `SLUS_203.62` SHA-1 `6397d4425d55056678ed5a405cc81542f7d4d2ee`, SHA-256
   API as a one-screen version. 0.14 gaps: `__rdtsc` on arm64 (`__builtin_readcyclecounter`), `stall.h` in `profile.cpp`,
   `phase.cpp` and `cores.cpp` added to the build. Result: `upstream-patches/0001`.
 - **Host (`engine/src/mac/host_sdl.cpp`):** SDL3 owns the main thread (AppKit); the game runs on a 64 MB-stack thread through
-  `hp2_game_main` (`ps2.cpp` with `HP2_HOST_MAIN`). The host fills nfshp2-web's input block (`host_input.h`): keys as Windows
+  `hp2_game_main` (`games/hp2/boot.cpp` with `HP2_HOST_MAIN`). The host fills nfshp2-web's input block (`host_input.h`): keys as Windows
   virtual keys, mouse, two SDL gamepads (XInput mask, PlayStation detection, rumble), view size. Cmd+Enter / Cmd+F: full screen.
 - **Sound (`audio_sdl.cpp`):** an SDL3 audio stream pulling the SPU2 at 48 kHz.
 - **Renderer (`native_vk.cpp`):** MoltenVK from `@executable_path/../Frameworks` (then Homebrew, then a Vulkan loader with

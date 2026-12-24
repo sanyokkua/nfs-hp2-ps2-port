@@ -1,7 +1,6 @@
 // The languages (pclang.h): the list, the port's strings in each, and the switch.
 #include "pclang.h"
 
-#include "host.h"
 #include "pcconfig.h"
 #include "pcmenu.h"
 #include "ps2.h"
@@ -33,7 +32,7 @@ bool g_loaded;
 std::filesystem::path lang_dir()
 {
     const char *env = getenv("HP2_DATA");
-    return (env ? std::filesystem::path(env) : std::filesystem::path(host_exe_dir())) / "data" / "lang";
+    return (env ? std::filesystem::path(env) : std::filesystem::path(std::string("."))) / "data" / "lang";
 }
 
 // UTF-8 to the game's Latin-1, with \xNN for a byte as it is

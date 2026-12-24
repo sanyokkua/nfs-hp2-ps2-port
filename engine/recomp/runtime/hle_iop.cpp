@@ -6,8 +6,6 @@
 //
 // The game addresses its data by sector (sceCdRead of ZZDATA.BIN); the sectors
 // come from the virtual disc over the game folder (disc.h).
-#include "stall.h"
-#include "phase.h"
 #include "ps2.h"
 
 #include <sys/stat.h>
@@ -261,8 +259,6 @@ void HLE_sceSifBindRpc(Ctx &c)
 
 void HLE_sceSifCallRpc(Ctx &c)
 {
-    StallTimer timed(g_stall_rpc_us);
-    Phase phase(PH_RPC);
     // (cd, fno, mode, send, ssize, receive, rsize, end_func, end_param)
     u32 cd = A0, fno = A1, recv = T1, rsize = T2, endf = T3;
     u32 endp = LW(c.r[29].w[0]);
@@ -359,8 +355,6 @@ static void cd_log(u32 lsn, u32 sectors, long long us)
 void HLE_sceCdRead(Ctx &c)
 {
     u32 lsn = A0, sectors = A1, buf = A2;
-    StallTimer timed(g_stall_cd_us);
-    Phase phase(PH_DISC);
     static int n;
     if (n++ < 8) LOG("sceCdRead lsn %u x%u -> %08x\n", lsn, sectors, buf);
     const auto t0 = std::chrono::steady_clock::now();
@@ -377,8 +371,6 @@ void HLE_sceCdReadChain(Ctx &c)
 {
     static int n;
     bool ok = true;
-    StallTimer timed(g_stall_cd_us);
-    Phase phase(PH_DISC);
     const auto t0 = std::chrono::steady_clock::now();
     u32 first = 0, all = 0;
     for (u32 tag = A0;; tag += 12) {

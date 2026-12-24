@@ -1,7 +1,11 @@
 # The game's sources, relative to the repository's root (or to the installer kit's build/). One list for CMake (engine/CMakeLists.txt)
 # and for the players' build (mac/build_game.sh). The generated code (engine/work/recomp/gen/*.cpp) comes on top.
-engine/recomp/runtime/ps2.cpp
-engine/recomp/runtime/mem_block.cpp
+engine/ps2/ee_core.cpp
+engine/ps2/ee_float.cpp
+engine/ps2/workers.cpp
+games/hp2/boot.cpp
+games/hp2/game_fixes.cpp
+games/hp2/view_test.cpp
 engine/recomp/runtime/pcmenu.cpp
 engine/recomp/runtime/pcsettings.cpp
 engine/recomp/runtime/pclang.cpp
@@ -11,10 +15,7 @@ engine/recomp/runtime/native_tex.cpp
 engine/recomp/runtime/hle_iop.cpp
 engine/recomp/runtime/dma.cpp
 engine/recomp/runtime/vif.cpp
-engine/recomp/runtime/profile.cpp
-engine/recomp/runtime/hot_math.cpp
 engine/recomp/runtime/native_mem.cpp
-engine/recomp/runtime/memwatch.cpp
 engine/recomp/runtime/native_movie.cpp
 engine/recomp/runtime/gs_regs.cpp
 engine/recomp/runtime/pcconfig.cpp
@@ -22,19 +23,15 @@ engine/recomp/runtime/iop_cpu.cpp
 engine/recomp/runtime/iop_kernel.cpp
 engine/recomp/runtime/iop_libsd.cpp
 engine/recomp/runtime/spu2.cpp
-engine/recomp/runtime/host.cpp
 engine/recomp/runtime/disc.cpp
 engine/recomp/runtime/window_host.cpp
 engine/recomp/runtime/pad_host.cpp
-engine/recomp/runtime/phase.cpp
-engine/recomp/runtime/cores.cpp
 engine/recomp/runtime/native_vk.cpp
 engine/src/mac/host_sdl.cpp
 engine/src/mac/keys.cpp
 engine/src/mac/audio_sdl.cpp
 engine/src/mac/player.cpp
 engine/src/mac/player_paths.cpp
-engine/src/mac/web/setup_host.cpp
 games/hp2/options.cpp
 games/hp2/key_sync.cpp
 overlay/core/overlay_core.cpp

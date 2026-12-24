@@ -3,7 +3,7 @@
 // The macOS host: the process's main thread owns an SDL3 window (AppKit wants its windows and events there) with a Metal view for
 // MoltenVK, and plays the part nfshp2-web's page plays in the browser: it writes the runtime's input block (host_input.h: keys by
 // Windows virtual-key code, the mouse in 0..1 of the view, two gamepads, the view's pixels) and reads back the game's wishes (the
-// pointer, the motors). The game itself runs on a thread of its own: ps2.cpp's main, built as hp2_game_main (HP2_HOST_MAIN).
+// pointer, the motors). The game itself runs on a thread of its own: games/hp2/boot.cpp's main, built as hp2_game_main (HP2_HOST_MAIN).
 #include "host_input.h"
 #include "host_mac.h"
 #include "key_sync.h"
@@ -27,7 +27,6 @@
 int hp2_game_main();
 void host_input_publish() {}
 void pc_save_on_exit();
-void host_log_flush();
 
 namespace {
 SDL_Window *g_window;
@@ -157,7 +156,6 @@ void keys_release(HostInput &in)
 [[noreturn]] void quit_now()
 {
     pc_save_on_exit();          // the profile's save, as the Windows window's WM_DESTROY
-    host_log_flush();
     fflush(nullptr);
     _exit(0);
 }
@@ -167,7 +165,6 @@ void *game_thread(void *)
 {
     const int code = hp2_game_main();
     fprintf(stderr, "host: the game ended (%d)\n", code);
-    host_log_flush();
     fflush(nullptr);
     _exit(code);
 }

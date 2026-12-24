@@ -9,6 +9,7 @@ what has changed since the context last had it (only that is stored), and what i
 Interrupts are taken at a function's beginning and at jumps backwards."""
 import argparse
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -37,6 +38,19 @@ LOGIC = {"and": "&", "or": "|", "xor": "^", "add": "+", "addu": "+", "sub": "-",
 NOTHING = frozenset("nop sync pref cache teq tne tge tgeu tlt tltu".split())
 FPU_NO_RESULT = frozenset("adda.s suba.s mula.s madda.s msuba.s c.f.s c.eq.s c.lt.s c.le.s".split())
 FPU_ONE = frozenset("abs.s mov.s neg.s cvt.w.s cvt.s.w".split())
+# a and b: the operands as floats; c: the condition. The integer results go to the register's bits
+FLOAT_OP = {
+    "add.s": "ee::add({a}, {b})", "sub.s": "ee::sub({a}, {b})", "mul.s": "ee::mul({a}, {b})", "div.s": "ee::div({a}, {b})",
+    "sqrt.s": "ee::sqrt({b})", "rsqrt.s": "ee::rsqrt({a}, {b})", "abs.s": "std::fabs({a})", "mov.s": "ee::bits({a})",
+    "neg.s": "ee::bits({a}) ^ ee::SIGN", "cvt.w.s": "ee::to_int({a})", "cvt.s.w": "ee::from_int(ee::bits({a}))",
+    "max.s": "ee::larger({a}, {b})", "min.s": "ee::smaller({a}, {b})", "madd.s": "ee::madd(c.acc, {a}, {b})", "msub.s": "ee::msub(c.acc, {a}, {b})",
+    "adda.s": "c.acc = ee::add({a}, {b});", "suba.s": "c.acc = ee::sub({a}, {b});", "mula.s": "c.acc = ee::mul({a}, {b});",
+    "madda.s": "c.acc = ee::madd(c.acc, {a}, {b});", "msuba.s": "c.acc = ee::msub(c.acc, {a}, {b});",
+    "c.f.s": "{c} = 0;", "c.eq.s": "{c} = {a} == {b};", "c.lt.s": "{c} = {a} < {b};", "c.le.s": "{c} = {a} <= {b};",
+}
+# the 128-bit integer instructions there are functions for (ee_ops.h)
+WIDE = frozenset("""pand por pxor pnor psubw psubb pmaxw pminw pextlw pextuw pcpyld pcpyud pcpyh prot3w pexew pexcw pmfhi pmflo pmulth
+                 qfsrv""".split())
 ZERO_TESTS = {"blez": "<=", "bgtz": ">", "bltz": "<", "bgez": ">="}
 
 
@@ -167,7 +181,7 @@ class Function:
         if n in ("swl", "swr", "sdl", "sdr"):
             return Step(f"ee::{n}({self.address(i)}, {w(rt) if n[1] == 'w' else d(rt)});", S | T)
         if n == "lqc2":
-            return Step(f"op_lqc2(c, {rt}, {self.address(i)});", S)
+            return Step(f"c.vf[{rt}].q = LQ({self.address(i)});" if rt else "", S)
         if n == "sqc2":
             return Step(self.store(i, "SQ", f"c.vf[{rt}].q"), S)
         # multiply, divide and their registers
@@ -189,34 +203,82 @@ class Function:
             return Step(f"{d(rt)} = ee::sx(f{rd}.u);" if rt else "", D << FLOAT, T)
         if n == "mtc1":
             return Step(f"f{rd}.u = {w(rt)};", T, D << FLOAT)
-        if n in ("cfc1", "cfc2", "mfc0"):
-            return self.set_word(rt, f"op_{n}(c, {rd})")
-        if n in ("ctc1", "ctc2"):
-            return Step(f"op_{n}(c, {rd}, {w(rt)});", T)
+        if n in ("cfc2", "mfc0"):
+            return self.set_word(rt, f"ps2_cfc2(c, {rd})" if n == "cfc2" else f"ps2_mfc0({rd})")
+        if n == "ctc2":
+            return Step(f"ps2_ctc2(c, {rd}, {w(rt)});", T)
         if n == "qmfc2":
             return Step(f"r{rt}.q = c.vf[{rd}].q;" if rt else "", 0, T)
         if n == "qmtc2":
-            return Step(f"op_qmtc2(c, {rd}, {f'r{rt}.q' if rt else '(u128)0'});", T)
+            return Step(f"c.vf[{rd}].q = {f'r{rt}.q' if rt else '0'};" if rd else "", T)
         if n.endswith(".s") or n == "cvt.s.w":
             reads = D << FLOAT | (0 if n in FPU_ONE else T << FLOAT)
             if n == "sqrt.s":
                 reads = T << FLOAT
             fd, fs, ft = sa, rd, rt
-            names = [f"f{r}" if used else "fnone" for r, used in ((fd, n not in FPU_NO_RESULT), (fs, reads >> FLOAT + fs & 1), (ft, reads >> FLOAT + ft & 1))]
-            return Step(f"FPL_{n.replace('.', '_')}(c, {', '.join(names)});", reads, 0 if n in FPU_NO_RESULT else 1 << fd + FLOAT)
+            a, b = f"f{fs}.f", f"f{ft}.f"
+            result = FLOAT_OP[n].format(a=a, b=b, c="c.condition")
+            if n in FPU_NO_RESULT:
+                return Step(result, reads)
+            return Step(f"f{fd}.{'u' if n in ('cvt.w.s', 'mov.s', 'neg.s') else 'f'} = {result};", reads, 1 << fd + FLOAT)
         if n[0] == "v":
-            return Step(f"VU_{n}(c, {i.word:#010x}u);")
-        if self.is_multimedia(i):
-            into = "".join(f"c.r[{r}].q = r{r}.q; " for r in sorted({rs, rt} - {0}))
-            return Step(f"{into}MMI_{n}(c, {rd}, {rs}, {rt}, {sa});" + (f" r{rd}.q = c.r[{rd}].q;" if rd else ""), S | T, D)
+            text = self.vector(i)
+            return Step(text) if text is not None else Step(f"ps2_unimpl(c, {a:#x}, {i.word:#010x});", sync=True)
+        if n in WIDE:
+            reads = (S if rs else 0) | T
+            values = ", ".join(f"r{r}.q" if r else "(u128)0" for r in (rs, rt))
+            call = f"ee::{n}(c)" if n in ("pmfhi", "pmflo") else f"ee::{n}({'c, ' if n in ('qfsrv', 'pmulth') else ''}{values})"
+            return Step(f"r{rd}.q = {call};" if rd else f"{call};", 0 if n in ("pmfhi", "pmflo") else reads, D)
         # what the system sees
         if n in ("ei", "di"):
-            return Step(f"op_{n}(c);", sync=n == "ei")
+            return Step("ps2_interrupts_on(c);" if n == "ei" else "ps2_interrupts_off();", sync=n == "ei")
         if n == "mtc0":
-            return Step(f"op_mtc0(c, {rd}, {w(rt)});", T, sync=True)
+            return Step("", T)
         if n in ("syscall", "break"):
             return Step(f"ps2_{n}(c, {a:#x});", sync=True)
         return Step(f"ps2_unimpl(c, {a:#x}, {i.word:#010x});", sync=True)
+
+    # VU0's instructions: the lanes and the registers are in the word
+    def vector(self, i):
+        lanes, ft, fs, fd = i.word >> 21 & 15, i.rt, i.rd, i.sa
+        n, a, b = i.name[1:], f"c.vf[{fs}]", f"c.vf[{ft}]"
+        if n in ("nop", "waitq"):
+            return ""
+        # the four-lane ones: of two registers, or of a register and one number for all lanes (a lane, Q or I)
+        op = re.fullmatch(r"(add|sub|mul|madd|msub|max|mini)(a?)([xyzwqi]?)", n)
+        if op:
+            kind, accumulator, one = op.groups()
+            right = {"": f"{b}.v", "q": "ee::all(c.vq)", "i": "ee::all(c.vi_i)"}.get(one) or f"ee::all({b}.f[{'xyzw'.index(one)}])"
+            value = {"add": "ee::add({0}, {1})", "sub": "ee::sub({0}, {1})", "mul": "ee::mul({0}, {1})", "max": "ee::larger({0}, {1})",
+                     "mini": "ee::smaller({0}, {1})", "madd": "ee::add(c.vacc.v, ee::mul({0}, {1}))",
+                     "msub": "ee::sub(c.vacc.v, ee::mul({0}, {1}))"}[kind].format(f"{a}.v", right)
+            return self.lanes("c.vacc" if accumulator else f"c.vf[{fd}]" if fd else None, lanes, value)
+        if n == "opmula":
+            return self.lanes("c.vacc", 14, f"ee::mul(ee::yzx({a}.v), ee::zxy({b}.v))")
+        if n == "opmsub":
+            return self.lanes(f"c.vf[{fd}]" if fd else None, 14, f"ee::sub(c.vacc.v, ee::mul(ee::yzx({a}.v), ee::zxy({b}.v)))")
+        to = b if ft else None
+        if n in ("move", "mr32", "abs"):
+            return self.lanes(to, lanes, {"move": "{0}", "mr32": "ee::turned({0})", "abs": "ee::magnitude({0})"}[n].format(f"{a}.v"))
+        fixed = re.fullmatch(r"(ftoi|itof)(\d+)", n)
+        if fixed:
+            return self.lanes(to, lanes, f"ee::{'to' if fixed[1] == 'ftoi' else 'from'}_fixed<{fixed[2]}>({a}.v)")
+        top, bottom = f"{a}.f[{lanes & 3}]", f"{b}.f[{lanes >> 2}]"
+        if n in ("div", "sqrt", "rsqrt"):
+            return f"c.vq = ee::{n}({bottom if n == 'sqrt' else f'{top}, {bottom}'});"
+        if n == "clipw":
+            return f"ee::clip(c, {a}, {b}.f[3]);"
+        if n == "lqi":
+            return self.lanes(to, lanes, f"VF{{LQ(ee::vu_data(c.vi[{fs}]))}}.v") + (f" c.vi[{fs}]++;" if fs else "")
+        if n == "sqi":
+            return f"SQ(ee::vu_data(c.vi[{ft}]), {a}.q);" + (f" c.vi[{ft}]++;" if ft else "")
+        if n in ("callms", "callmsr"):
+            return ""                       # the one microprogram this game starts leaves nothing that anything reads
+        return None
+
+    @staticmethod
+    def lanes(to, lanes, value):
+        return f"ee::put<{lanes}>({to}, {value});" if to and lanes else ""
 
     # ---- the function
     def condition(self, i):
@@ -229,7 +291,7 @@ class Function:
         if n in ZERO_TESTS:
             return f"{self.s(i.rs)} {ZERO_TESTS[n]} 0", 1 << i.rs
         if n in ("bc1t", "bc1f"):
-            return f"{'' if n == 'bc1t' else '!'}(c.fcr31 & FCR31_C)", 0
+            return f"{'' if n == 'bc1t' else '!'}c.condition", 0
         fixed = {"bc0t": "true", "bc0f": "false", "bc2t": "false", "bc2f": "true"}      # DMA done: always. VU0 busy: never
         if n in fixed:
             return fixed[n], 0
@@ -319,7 +381,7 @@ class Function:
                         ways.append((None, *go(target(i, a), a)))
                     else:
                         # tested before the slot runs; a variable is needed only if the slot changes what is tested
-                        if slot.writes & reads or slot.sync or "fcr31" in text and self.p.at(a + 4).name.startswith(("c.", "ctc1")):
+                        if slot.writes & reads or slot.sync or "c.condition" in text and self.p.at(a + 4).name.startswith("c."):
                             steps += [Step(f"go = {text};", reads), slot]
                             self.flag = True
                             text, reads = "go", 0
@@ -502,7 +564,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     program = Program(args.elf, args.game)
     entries = program.entries()
-    head = '#include "ee_ops.h"\n#include "funcs.h"\n#pragma clang diagnostic ignored "-Wparentheses"\nstatic FPR fnone;\n'
+    head = '#include "ee_ops.h"\n#include "funcs.h"\n#pragma clang diagnostic ignored "-Wparentheses"\n'
     parts, size = [[]], 0
     for entry, labels in entries.items():
         text = "\n".join(function(program, entry, labels, entries))

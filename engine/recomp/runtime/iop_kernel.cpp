@@ -8,8 +8,7 @@
 //
 // HP2_IOPLOG=<file>: kernel events and the modules' printf (default: the HLE log).
 #include "iop.h"
-#include "phase.h"
-#include "cores.h"
+#include "workers.h"
 #include "disc.h"
 
 #include <algorithm>
@@ -832,8 +831,7 @@ static bool iop_turn(std::unique_lock<std::mutex> &lock)
 
 static void iop_main()
 {
-    phase_thread("iop");
-    cores_thread(CORE_SOUND);
+    thread_start("sound driver", ThreadIs::on_time);
     std::unique_lock<std::mutex> lock(g_mtx);
     g_iop_running = true;
     for (;;) {

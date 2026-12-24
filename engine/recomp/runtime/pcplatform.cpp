@@ -8,7 +8,6 @@
 #include "pcmenu.h"
 #include "hw.h"
 #include "pcconfig.h"
-#include "phase.h"
 
 #include <atomic>
 #include <cmath>
@@ -826,7 +825,7 @@ void HOOK_ChangeState__15RaceCoordinator7RCState(Ctx &c, void (*orig)(Ctx &))
 // WorldTimer and each car's (x + y) * 65536 (World::CalculateDebugChecksum). VerifyDebugChecksums compares it while replaying and on any
 // difference posts RC_SKIP_REPLAY: the game does not show a replay that has left its recording, it goes on to the next. The port used to
 // drop that message, when its floats were not the EE's to the last bit and every replay differed at its first step. They are now
-// (eefloat.h), and a replay that differs is left to the game, as on a PS2: of the five attract recordings one does, T43GreenM5 at its
+// (ee_float.h), and a replay that differs is left to the game, as on a PS2: of the five attract recordings one does, T43GreenM5 at its
 // step 2745, with every float operation checked against the model (-DEE_CHECK). HP2_REPLAYKEEPON=1 plays on regardless.
 // Each replay's steps are counted, and the first that differs goes to the log: how far the PC's world keeps to the PS2's (HP2_DIAG).
 bool g_in_verify;
@@ -1021,7 +1020,6 @@ static bool g_in_gettimestep;
 void HOOK_GetTimestep__5World(Ctx &c, void (*orig)(Ctx &))
 {
     const double t0 = now_ms();
-    Phase timed(PH_WAIT_TICK);
     g_in_gettimestep = true;
     orig(c);
     g_in_gettimestep = false;
@@ -1046,7 +1044,6 @@ void HOOK_bGetTickerDifference__FUiUi(Ctx &c, void (*orig)(Ctx &))
 void HOOK_DoTimestep__5Worldf(Ctx &c, void (*orig)(Ctx &))
 {
     const double t0 = now_ms();
-    Phase timed(PH_WORLD_REST);
     orig(c);
     g_t_dotimestep += now_ms() - t0;
     if (++g_t_steps % 300 == 0 && diag_on()) {

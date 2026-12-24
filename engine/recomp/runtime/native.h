@@ -60,10 +60,8 @@ struct NativeTexture {
     std::vector<uint32_t> px;       // while it is decoded: the levels one after another. They leave with its NativeTexUpload
     std::vector<uint8_t> font_alpha;  // the fonts' level 0: their glyphs' seams are looked for here (native.cpp)
     uint32_t sum = 0, frame = 0;
-    // the pixels' and the palette's sum as last made, and what vouches that their bytes are still those (native_texture_now, memwatch.h)
+    // the pixels' and the palette's sum as last made, and what vouches that their bytes are still those (native_texture_now)
     uint32_t raw_sum = 0, raw_bytes = 0;
-    uint64_t raw_stamp = 0;
-    bool raw_watched = false;
     bool repeat_s = false, repeat_t = false, mag_linear = true, min_linear = true, mip_linear = false;
     bool upscaled = false;          // a replacement larger than the game's: the GPU's filter, the GS's levels do not fit it
     bool loaded = false;            // its pixels were handed over for the GPU and the renderer has not let it go since (g_native_tex_mutex)
@@ -84,7 +82,6 @@ struct NativeTexUpload {
 extern std::mutex g_native_tex_mutex;
 void native_texture_take_uploads(std::vector<NativeTexUpload> &out);    // what was decoded since the last call, in order
 uint16_t native_tex_mode(const NativeTexture &t);                       // the sampling's bits a draw carries (NativeDraw::tex_mode)
-void native_texture_watch_stats(uint64_t *vouched, uint64_t *summed, uint64_t *bad);
 
 enum NativeBlend {
     NB_OPAQUE,      // ALPHA 0x0a: Cs
@@ -245,7 +242,7 @@ inline void native_limit(int id, uint64_t used, uint64_t cap)
 static const uint32_t kNativeLightsMost = 1u << 17;
 
 struct Ctx;
-uint32_t native_particles_begin(Ctx &c);    // around AcidEffectSystem::RenderEffects (phase.cpp)
+uint32_t native_particles_begin(Ctx &c);    // around AcidEffectSystem::RenderEffects
 void native_particles_end(Ctx &c, uint32_t from);
 void native_read_list(uint32_t list);       // an eDmaDataList as AttachDmaDataListMain gets it
 void native_end_frame();

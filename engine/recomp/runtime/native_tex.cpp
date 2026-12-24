@@ -2,10 +2,7 @@
 // bytes (alpha 0x80 is 1.0): the shader does the GS's arithmetic on them.
 #include "native.h"
 
-#include "host.h"
 #include "ps2.h"
-#include "phase.h"
-#include "memwatch.h"
 
 #include <chrono>
 #include <cstdio>
@@ -318,9 +315,7 @@ void native_texture_take_time(double &ms, uint32_t &decoded)
 }
 
 static NativeTexture *native_texture_now(uint32_t info, uint32_t frame);
-static uint64_t g_tex_vouched, g_tex_summed, g_tex_vouched_bad;     // textures asked for: known unchanged by their pages, summed
 
-void native_texture_watch_stats(uint64_t *vouched, uint64_t *summed, uint64_t *bad) { *vouched = g_tex_vouched, *summed = g_tex_summed, *bad = g_tex_vouched_bad; }
 
 std::mutex g_native_tex_mutex;
 static std::vector<NativeTexUpload> g_uploads;
@@ -379,31 +374,14 @@ static NativeTexture *native_texture_now(uint32_t info, uint32_t frame)
     const u8 *px = host(image), *pal = pal_bytes ? host(palette) : nullptr;
     // A streamed or animated texture changes in place: the palette whole, the pixels by a sample. A movie's frames all of them. The step is
     // odd so that it walks across the rows: one that is a multiple of the width sees a single column, which on a white movie never changes.
-    // That sum reads 512 bytes all over the pixels, for every texture of every frame, and nearly all of them are the track's, which
-    // nothing writes once loaded. So the pixels' and the palette's pages are watched for writes (memwatch.h): while none has had one
-    // since the sum was made under the watch, the bytes are those and so is the sum, and nothing is read. A texture on pages that are
-    // written all the time (the watch is refused there) is summed every frame, as before. HP2_TEXWATCHCHECK=1: summed anyway, and compared.
-    static const bool watch_check = getenv("HP2_TEXWATCHCHECK") != nullptr;
     const u32 raw_bytes = (u32)bytes;
-    const auto raw_stamp = [&] { return memwatch_sum(image, raw_bytes) + (pal ? memwatch_sum(palette, (u32)pal_bytes) * 0x100000001ull : 0); };
     const auto raw_sum = [&] {
         const bool movie = !strncmp((const char *)host(info + 8), "MOVIE_", 6);
         return checksum(px, bytes, bytes > 4096 && !movie ? (bytes / 512) | 1 : 1) ^ (pal ? checksum(pal, pal_bytes, 1) * 31 : 0);
     };
-    u32 sum;
-    if (t.raw_watched && t.raw_bytes == raw_bytes && t.raw_stamp == raw_stamp()) {
-        sum = t.raw_sum;
-        g_tex_vouched++;
-        if (watch_check && raw_sum() != sum && g_tex_vouched_bad++ < 10)
-            fprintf(stderr, "texwatch: %s: its pages were not written, its sum is another\n", (const char *)host(info + 8));
-    } else {
-        t.raw_watched = image < 0x02000000u && memwatch_watch_range(image, raw_bytes) && (!pal || memwatch_watch_range(palette, (u32)pal_bytes));
-        t.raw_stamp = t.raw_watched ? raw_stamp() : 0;
-        sum = raw_sum();
-        t.raw_sum = sum;
-        t.raw_bytes = raw_bytes;
-        g_tex_summed++;
-    }
+    u32 sum = raw_sum();
+    t.raw_sum = sum;
+    t.raw_bytes = raw_bytes;
     // the two that show the keys: a sample of the pixels can miss one key's name changing
     const bool replay_bar = !strcmp((const char *)host(info + 8), "REPLAYBOTTOM_NEW");
     if (replay_bar || !strcmp((const char *)host(info + 8), "BUTTONSOUT")) sum ^= pc_replay_bar_stamp() * 0x9e3779b1u;
@@ -422,7 +400,6 @@ static NativeTexture *native_texture_now(uint32_t info, uint32_t frame)
     }
     t.mip_linear = mmin == 3 || mmin == 5;
     if (t.image_w == w && t.image_h == h && t.sum == sum && on_gpu) return &t;
-    Phase timed(PH_TEXTURES);
     t.image_w = w;
     t.image_h = h;
     t.w = 1 << LB(info + 0x48);

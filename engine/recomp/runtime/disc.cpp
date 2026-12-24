@@ -18,7 +18,6 @@
 #include <memory>
 #include <vector>
 
-#include "host.h"
 
 #define fseek64 fseeko
 
@@ -194,7 +193,7 @@ bool disc_open()
 {
     namespace fs = std::filesystem;
     const char *env = getenv("HP2_DATA");
-    fs::path root = env ? fs::path(env) : fs::path(host_exe_dir());
+    fs::path root = env ? fs::path(env) : fs::path(std::string("."));
     const bool built = build_archive(root / "data");
     std::error_code ec;
     for (fs::recursive_directory_iterator it(root / "NFSHP2", ec), end; !ec && it != end; it.increment(ec))

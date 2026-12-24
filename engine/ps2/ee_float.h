@@ -21,13 +21,14 @@ static inline float number(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 
 const uint32_t SIGN = 0x80000000u, EXPONENT = 0x7F800000u, MANTISSA = 0x007FFFFFu, LARGEST = 0x7F7FFFFFu;
 
-// Every thread that runs the game's code: round toward zero, denormals are zero.
-static inline void host_mode()
+// Every thread that runs the game's code: round toward zero, denormals are zero. Returns the mode there was.
+static inline void restore_mode(uint64_t mode) { __asm__ volatile("msr fpcr, %0" : : "r"(mode)); }
+static inline uint64_t host_mode()
 {
     uint64_t mode;
     __asm__ volatile("mrs %0, fpcr" : "=r"(mode));
-    mode |= 3ull << 22 | 1ull << 24;
-    __asm__ volatile("msr fpcr, %0" : : "r"(mode));
+    restore_mode(mode | 3ull << 22 | 1ull << 24);
+    return mode;
 }
 
 // a result the Mac calls infinite is the largest number, one it calls no number is zero

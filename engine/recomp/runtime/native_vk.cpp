@@ -2,7 +2,6 @@
 // nothing to do with the GS's: clip space is resolution-free.
 #include "../../src/mac/fps_meter.h"
 #include "native.h"
-#include "stall.h"
 #include <mutex>
 
 #include "hw.h"
@@ -4087,7 +4086,6 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
     const double game_ms = cpu_lap();
     if (!g.ready) {
         if (!window_handle()) return false;     // not there yet
-        window_dpi_thread();
         if (!setup()) {
             g.failed = true;
             fprintf(g_hle_log, "native: no Vulkan device\n");
@@ -4524,7 +4522,7 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
         VkPresentTimesInfoGOOGLE times = {VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, nullptr, 1, &when};
         if (g.shown_times) pi.pNext = &times, pictures_shown(id, world_of(frame));
         VkResult r = vkQueuePresentKHR(g.queue, &pi);
-        if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) g.presented++, g_meter.shown(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()), stall_frame();
+        if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) g.presented++, g_meter.shown(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
         swap_said(r, "the frame was not shown");
     }
     // The picture standing while the game goes on: a frame that found no image of the window's free is not shown (the acquire above does
@@ -4552,13 +4550,11 @@ static bool draw_frame(const NativeFrame &frame, bool &uploaded)
         static const bool log = getenv("HP2_NATIVELOG") != nullptr || getenv("HP2_LONGFRAMES") != nullptr;
         const double total = game_ms + wait_ms + copy_ms + record_ms + submit_ms;
         static int told;
-        // (always for a frame of more than a tenth of a second, the stall catcher's other half: stall.h)
-        const int cd_us = g_stall_cd_us.exchange(0), rpc_us = g_stall_rpc_us.exchange(0);
         if (((log && total > 21.0) || total > 100.0) && g.frame > 300 && told < 2000) {
             told++;
-            fprintf(g_hle_log, "native: long frame %u: %.1f ms = game %.1f (lists %.1f, textures %.1f for %u, the disc %.1f, the IOP %.1f), wait for the gpu %.1f, "
+            fprintf(g_hle_log, "native: long frame %u: %.1f ms = game %.1f (lists %.1f, textures %.1f for %u), wait for the gpu %.1f, "
                                "copy %.1f, recording %.1f, submit and present %.1f; %.2f MB new vertices, %.2f MB of textures, %zu vertices\n",
-                    g.frame, total, game_ms, frame.list_ms, frame.tex_ms, frame.tex_decoded, cd_us / 1000.0, rpc_us / 1000.0, wait_ms, copy_ms, record_ms,
+                    g.frame, total, game_ms, frame.list_ms, frame.tex_ms, frame.tex_decoded, wait_ms, copy_ms, record_ms,
                     submit_ms, fresh_bytes / 1048576.0, staged / 1048576.0, frame.strip_vertices + frame.vertices.size());
         }
     }
