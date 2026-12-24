@@ -8,9 +8,11 @@
 #include <thread>
 #include <vector>
 
+#include "draw/lists.h"
 #include "even_step.h"
 #include "game.h"
 #include "settings.h"
+#include "steps.h"
 
 using namespace game;
 using Clock = std::chrono::steady_clock;
@@ -95,8 +97,6 @@ static bool is_replay(u32 state) { return state == RACE_REPLAY || state == RACE_
 static u32 steps, steps_wrong;
 static bool in_check, told_it_left;
 
-void native_dump_next();                    // the renderer: a picture of the next frame
-
 void HOOK_VerifyDebugChecksums__5World(Ctx &c, void (*orig)(Ctx &))
 {
     const Inside inside(c);
@@ -112,7 +112,7 @@ void HOOK_VerifyDebugChecksums__5World(Ctx &c, void (*orig)(Ctx &))
 
     static const char *const pictures_at = getenv("HP2_SHOTSTEPS");     // tests: step,step,...
     static const std::string list = "," + std::string(pictures_at ? pictures_at : "") + ",";
-    if (pictures_at && list.find("," + std::to_string(steps) + ",") != std::string::npos) native_dump_next();
+    if (pictures_at && list.find("," + std::to_string(steps) + ",") != std::string::npos) frame_save_next();
 }
 
 void HOOK_PostMessage__15RaceCoordinator9RCMessagei(Ctx &c, void (*orig)(Ctx &))
@@ -162,9 +162,6 @@ void HOOK_ConsiderLaunching__14DemoModeReplay(Ctx &c, void (*orig)(Ctx &))
 // ---- what the game's snapshots leave out ----
 // The game takes a snapshot of the world twice a second and goes on from it itself, so that a replay can start there. A road block comes out of it
 // without its gap, the point the cars steer for, and the racers' turns to think (HOOK_Think) are not in it either. Both are kept here.
-long long native_think_state();
-void native_think_restore(long long turn);
-
 struct RoadBlock {
     u32 at;
     static constexpr u32 PLACE = 68, GAP = 92;
@@ -190,7 +187,7 @@ struct LeftOut {
 
     static LeftOut now()
     {
-        LeftOut left{world_timer(), native_think_state(), {}};
+        LeftOut left{world_timer(), race_thirtieth(), {}};
         for (const RoadBlock block : road_blocks()) left.gaps.push_back({block.point(RoadBlock::PLACE), block.point(RoadBlock::GAP)});
         return left;
     }
@@ -230,7 +227,7 @@ void HOOK_RestoreSnapshot__13ReplayManagerP14ReplaySnapshot(Ctx &c, void (*orig)
     const u32 timer = world_timer();
     if (!taking)
         for (const LeftOut &k : kept)
-            if (k.timer == timer) native_think_restore(k.turn), k.put_gaps_back();
+            if (k.timer == timer) race_thirtieth_restore(k.turn), k.put_gaps_back();
 
     // The disc's fourth demo starts a scene from a snapshot with a road block in it. This is the gap that block has when the recording is played
     // through from its start; with it every step of the scene is the recording's.

@@ -7,7 +7,7 @@
 #include "game.h"
 #include "menus.h"
 #include "pad.h"
-#include "native.h"
+#include "draw/lists.h"
 #include <array>
 
 #include "win32_lite.h"
@@ -281,7 +281,7 @@ bool window_mouse(float &x, float &y, bool &left)
     if (in.mouse_x < 0 || in.mouse_y < 0) return false;
     const float px = in.mouse_x * cw, py = in.mouse_y * ch;
     // the box the picture is shown in (the page draws it as native_vk.cpp's blit_to_window did)
-    float f = game::racing() ? native_narrow() : 1.0f;
+    float f = game::racing() ? picture_narrow() : 1.0f;
     float aspect = (4.0f / 3.0f) / f;
     float bw = cw, bh = ch;
     if (bw > bh * aspect) bw = bh * aspect;
@@ -440,7 +440,6 @@ template <class Press> static void zone_keys(bool down, int which, int &held, Pr
     if (++held > 2) press(which ? BUTTON_R2 : BUTTON_L2, 0xFF);
 }
 
-int native_turntest_pad();     // native.cpp
 
 u16 window_pad(u8 sticks[4], u8 pressure[12])
 {
@@ -546,14 +545,6 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
         }
         f10_held = f10;
     }
-    // TEMP: HP2_F11DUMP, F11 dumps the next frame's draws and pictures (native_dump_next)
-    static const bool f11_key = getenv("HP2_F11DUMP") != nullptr;
-    static bool f11_held;
-    if (f11_key) {
-        const bool f11 = key(VK_F11);
-        if (f11 && !f11_held) native_dump_next();
-        f11_held = f11;
-    }
     bool alt = key(VK_MENU);                // Alt+Enter is the window's
     bool driving = game::drives(0);
     window_cursor_frame();
@@ -574,10 +565,6 @@ u16 window_pad(u8 sticks[4], u8 pressure[12])
             if (drive_on(settings.keys[0].of[b])) press(b, 0xFF);
         static int zone_held[2];
         for (int z = 0; z < 2; z++) zone_keys(drive_on(settings.keys[0].of[ZONE_FREEZE + z]), z, zone_held[z], press);
-        if (const int hands = native_turntest_pad()) {      // TEMP HP2_TURNTEST: the port's own hands
-            if (hands & 1) press(BUTTON_CROSS, 0xFF);
-            if (hands & 2) press(BUTTON_LEFT, 0xFF);
-        }
         // Steering is the two keys' buttons alone (the D-pad's Left and Right, JOY_EVENT_STEER): the game's own digital steering, which
         // turns the wheel at its own rate. The stick is left in the middle: pushed to its end with the key, as it used to be, it was the
         // analog steering at full lock at once.

@@ -3,7 +3,7 @@
 //
 // The picture's sums without a GPU, and that every shader compiles into its pipelines where there is one.
 #import "pipelines.h"
-#include "native.h"
+#include "frame.h"
 #include "picture.h"
 #include <cstdio>
 
@@ -70,12 +70,12 @@ static void shaders()
     @autoreleasepool {
         if (!MTLCreateSystemDefaultDevice()) return (void)printf("no GPU here: the shaders are not checked\n");
         CHECK(gpu::start());
-        for (int blend = NB_OPAQUE; blend <= NB_KEEP; blend++)
+        for (int blend = draw::OPAQUE; blend <= draw::BLEND_KEEP; blend++)
             for (int texel = 0; texel < 4; texel++)
-                for (int shape = 0; shape < 3; shape++) {
+                for (int shape = 0; shape < 2; shape++) {
                     gpu::Kind k;
                     k.blend = blend, k.texel = texel, k.shape = shape, k.samples = 1, k.ball = shape != 0;
-                    k.factor = blend == NB_OPAQUE ? gpu::WHOLE : blend == NB_KEEP ? gpu::KEEP_COLOUR : blend >= NB_DEST ? gpu::BY_TARGET : gpu::BY_ALPHA;
+                    k.factor = blend == draw::OPAQUE ? gpu::WHOLE : blend == draw::BLEND_KEEP ? gpu::KEEP_COLOUR : blend >= draw::BLEND_ADD_BY_TARGET ? gpu::BY_TARGET : gpu::BY_ALPHA;
                     CHECK(gpu::strip(k) != nil);
                 }
         for (int pass = 0; pass < 3; pass++)

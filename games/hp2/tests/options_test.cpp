@@ -29,7 +29,7 @@ static int g_jobs, g_language;
 static bool g_cheats[4];
 void window_view_size(int &w, int &h) { w = 1600, h = 1000; }
 void window_set_fullscreen(bool on) { settings.fullscreen = on; }
-bool native_vk_limits(int &aa, int &aniso) { aa = 4, aniso = 16; return true; }
+bool picture_limits(int &aa, int &aniso) { aa = 4, aniso = 16; return true; }
 void host_display_pixels(int &w, int &h) { w = 3456, h = 2234; }
 void host_view_pixels(int &w, int &h) { w = 1600, h = 1000; }
 int host_refresh_hz() { return 120; }

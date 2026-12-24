@@ -47,7 +47,7 @@ constant bool k16Bit [[function_constant(5)]];
 constant bool kLit [[function_constant(6)]];
 constant bool kRoad [[function_constant(7)]];
 constant bool kGloss [[function_constant(8)]];
-constant int kShape [[function_constant(9)]];           // 0 strips and 2D, 1 the GPU's own particles, 2 the game's as sprites with a corner
+constant int kShape [[function_constant(9)]];           // 0 strips and 2D, 1 particles as sprites with a corner
 constant bool kBall [[function_constant(10)]];          // drawn as a ball of smoke
 constant bool kOwnMap [[function_constant(11)]];        // the showroom's sphere map: 32 bits with an alpha of its own
 constant bool kSamples [[function_constant(12)]];       // shadows on a picture of samples: once a pixel where they all lie on one surface,
@@ -98,120 +98,6 @@ static float ball_front(float4 cam, float nearest, float middle, float radius, i
     return max(gs_depth(clamp((cam.x * front + cam.y) / under, 2.0, 3.9999995), shift), z);
 }
 
-static float4x4 between(const device float4 *was, const device float4 *now, float f)
-{
-    return float4x4(mix(was[0], now[0], f), mix(was[1], now[1], f), mix(was[2], now[2], f), mix(was[3], now[3], f));
-}
-static float4x4 rows_at(const device float4 *q) { return float4x4(q[0], q[1], q[2], q[3]); }
-
-// ---- the GPU's own particles: Particles, High ----
-// A vertex is a particle at its birth and one corner of its sprite: st.x the clock then (16 bits of 1/1024 s), st.y its life; normal
-// its direction, K the corner; w its speed (128 is 1 m/s); colour: its angle (2 bytes), its share of the car's way, its cell.
-struct Emitter {                        // the block's quads, twice where a frame before is kept
-    float4 clip_was[4], screen_was[4], ahead_was;
-    float4 clip_now[4], screen_now[4], ahead_now;
-    float4 colour[4], size_spin[4];     // cubics of the age
-    float4 image;                       // the lens a step before and now, the most pixels, the far limit
-    float4 nature;                      // life, gravity, drag, how much narrower on a wide picture
-    float4 clock;                       // a frame before, ticks since, the sheet's ticks a cell, its cells less one
-    float4 sheet;                       // powers of two across and down, the depth's shift, K
-    float4 way_was, way_now;            // the car's way; w: a turn's unit, a quarter turn
-    float4 steps;                       // where their lengths are, how many, how many of this frame, 1 / 127
-    float4 share;
-};
-
-static Strip hidden()
-{
-    Strip o = {};
-    o.at = float4(-2, -2, 0, 1);
-    return o;
-}
-
-static Strip particle(Vertex v, constant Draw &d, const device float4 *quads)
-{
-    const device Emitter &e = *(const device Emitter *)(quads + d.light * 22);
-    const float f = d.when, life = v.st[1];
-    const float whole_age = fmod(e.clock.x + e.clock.y - v.st[0] + 65536.0, 65536.0);
-    if (whole_age > 60000.0) return hidden();           // not born yet
-    const float age = whole_age - (1.0 - f) * e.clock.y;
-    if (age < 0.0 || age >= life) return hidden();
-
-    // the steps it has lived through, the latest first in the table
-    const int table = int(e.steps.x), have = int(e.steps.y), fresh = int(e.steps.z);
-    const auto length_of = [&](int i) { return have > 0 ? quads[table + (min(i, have - 1) >> 2)][min(i, have - 1) & 3] : 1.0f / 60.0f; };
-    int steps = 0;
-    for (float ticks = 0.0; ticks + 0.5 < whole_age && steps < 4096; steps++) ticks += max(trunc(length_of(steps) * 1024.0), 1.0);
-    float3 place = float3(v.at), before = place, toward = float3(v.normal.xyz);
-    float speed = v.w;
-    for (int i = steps - 1; i >= 0; i--) {
-        if (i == fresh - 1) before = place;
-        const float dt = length_of(i);
-        float3 velocity = toward * (speed / 128.0 * e.steps.w);
-        const float3 pull = -sign(velocity) * e.nature.z * velocity * velocity - float3(0, 0, e.nature.y);
-        velocity += pull * dt;
-        place += velocity * dt;
-        const float fast = length(velocity);
-        speed = float(int(fast * 128.0) & 0xffff);          // the game keeps a word and three bytes
-        toward = fast > 0.0 ? trunc(velocity * (1.0 / fast) * 127.0) : float3(0);
-    }
-    if (fresh == 0) before = place;
-    const int4 c = int4(v.colour);
-    place = mix(before, place, f) + mix(e.way_was.xyz, e.way_now.xyz, f) * (float(c.z) * e.share.x);
-
-    const float4 p = float4(place, 1);
-    const float4 seen = between(e.clip_was, e.clip_now, f) * p;
-    if (!(abs(seen.z) <= abs(seen.w))) return hidden();
-    const float4 ahead = mix(e.ahead_was, e.ahead_now, f);
-    const float metres = dot(ahead, p);
-    const float4x4 screen = between(e.screen_was, e.screen_now, f);
-    const float4 s = screen * p;
-    if (s.w == 0.0) return hidden();
-    const float3 middle = s.xyz / s.w;
-    if (!(abs(middle.x) < 16384.0 && abs(middle.y) < 16384.0)) return hidden();
-
-    const float t = 1.0 - (life - age) / 1024.0 / e.nature.x;
-    const float4 cubic = float4(t * t * t, t * t, t, 1);
-    const float4 size_spin = rows_at(e.size_spin) * cubic;
-    const float lens = mix(e.image.x, e.image.y, f);
-    const float pixels = min(size_spin.x > 0.0 ? size_spin.x * lens / metres : 0.0, e.image.z);
-    if (!(pixels > 1.0) || !(metres < e.image.w)) return hidden();
-
-    // the sprite's corner, turned by its angle
-    const int which = int(v.normal.w), angle = c.x | c.y << 8;
-    const int spin = abs(size_spin.y) < 2.0e9 ? int(size_spin.y) & 0xffff : 0;
-    const int turn = (angle & 1 ? angle - spin : angle + spin) & 0xffff;
-    const float2 side = float2(which & 1 ? 1 : -1, which & 2 ? 1 : -1);
-    float2 off = side * pixels;
-    if (turn) {
-        const float a = float(turn) * e.way_was.w, sn = sin(a), cs = sin(a + e.way_now.w);
-        off = float2(cs * off.x - sn * off.y, sn * off.x + cs * off.y);
-    }
-    off *= float2(0.5 * e.nature.w, 0.4375);
-
-    Strip o = {};
-    const int shift = int(e.sheet.z);
-    const float z = gs_depth(middle.z, shift);
-    o.at = d.clip * float4(middle.xy + off, z, 1);
-    o.k = e.sheet.w / 16.0;
-    o.colour = floor(clamp(rows_at(e.colour) * cubic, 0.0, 255.0));
-    const int period = int(e.clock.z), across = int(e.sheet.x), down = int(e.sheet.y);
-    const int cell = period > 0 ? (c.w + int(life) / period - (int(life) - int(age)) / period) & int(e.clock.w) : c.w;
-    o.st = (float2(cell & ((1 << across) - 1), cell >> across & ((1 << down) - 1)) + float2(which & 1, which >> 1 & 1)) / float2(1 << across, 1 << down);
-
-    // The screen's Z and W go by the distance ahead alone, as any projection's: so the depth buffer gives distances back
-    const float3 lean = abs(ahead.xyz);
-    const int axis = lean.x >= lean.y && lean.x >= lean.z ? 0 : lean.y >= lean.z ? 1 : 2;
-    if (lean[axis] > 1e-12 && d.clip[2][2] > 0.0) {
-        const float kz = screen[axis].z / ahead[axis], kw = screen[axis].w / ahead[axis];
-        o.cam = float4(kz, screen[3].z - kz * ahead.w, kw, screen[3].w - kw * ahead.w);
-        const float nearest = 4.0 * o.cam.z - o.cam.x;
-        o.cam2 = float2(64.0 / d.clip[2][2], abs(nearest) > 1e-20 ? max((o.cam.y - 4.0 * o.cam.w) / nearest, 0.0) : 0.0);
-        o.ball = float4(side, metres, 0.5 * pixels * metres / lens);
-        if (kBall) o.at.z = ball_front(o.cam, o.cam2.y, metres, o.ball.w, shift, z) * d.clip[2][2] + d.clip[3][2];
-    }
-    return o;
-}
-
 // (discard_fragment() alone does not end a shader: what comes after it is still worked out, so each is a return)
 
 // ---- the strips ----
@@ -221,65 +107,61 @@ vertex Strip strip_vertex(uint id [[vertex_id]], uint which [[instance_id]], con
     constant Draw &d = draws[which];
     const Vertex v = vertices[id];
     Strip o = {};
-    if (kShape == 1) {
-        o = particle(v, d, quads);
-    } else {
-        const float3 own = float3(v.at);
-        const float3 place = d.mid ? mix(float3(vertices[int(id) + d.mid].at), own, 2.0 * d.when - 1.0) : own;
-        const bool sprite = kShape == 2 && d.light >= 0;
-        o.at = d.clip * float4(place, 1) * (sprite ? 1.0f : v.w);
-        if (sprite && d.clip[2][2] > 0.0) {
-            // the game's particle: how far its middle is, from its own depth and the view's numbers
-            const float4 cam = quads[d.light * 22], more = quads[d.light * 22 + 1];     // more: the nearest, 2 ^ (shift + 2), the shift
-            const float zw = 2.0 + place.z * more.y, under = zw * cam.z - cam.x;
-            const float metres = abs(under) > 1e-20 ? (cam.y - zw * cam.w) / under : 0.0;
-            if (metres > 0.0 && v.w > 0.0) {
-                o.cam = cam;
-                o.cam2 = float2(64.0 / d.clip[2][2], more.x);
-                o.ball = float4(float2(v.normal.xy) / 127.0, metres, v.w);
-                if (kBall) o.at.z = ball_front(cam, more.x, metres, v.w, int(more.z), place.z) * d.clip[2][2] + d.clip[3][2];
-            }
+    const float3 own = float3(v.at);
+    const float3 place = d.mid ? mix(float3(vertices[int(id) + d.mid].at), own, 2.0 * d.when - 1.0) : own;
+    const bool sprite = kShape == 1 && d.light >= 0;
+    o.at = d.clip * float4(place, 1) * (sprite ? 1.0f : v.w);
+    if (sprite && d.clip[2][2] > 0.0) {
+        // the game's particle: how far its middle is, from its own depth and the view's numbers
+        const float4 cam = quads[d.light * 22], more = quads[d.light * 22 + 1];     // more: the nearest, 2 ^ (shift + 2), the shift
+        const float zw = 2.0 + place.z * more.y, under = zw * cam.z - cam.x;
+        const float metres = abs(under) > 1e-20 ? (cam.y - zw * cam.w) / under : 0.0;
+        if (metres > 0.0 && v.w > 0.0) {
+            o.cam = cam;
+            o.cam2 = float2(64.0 / d.clip[2][2], more.x);
+            o.ball = float4(float2(v.normal.xy) / 127.0, metres, v.w);
+            if (kBall) o.at.z = ball_front(cam, more.x, metres, v.w, int(more.z), place.z) * d.clip[2][2] + d.clip[3][2];
         }
-        if (d.snap.x > 0.0 && o.at.w > 0.0) {               // the GS's sixteenths of a pixel
-            const float2 px = floor((o.at.xy / o.at.w + 1.0) * d.snap * 16.0 + 0.5) / 16.0;
-            o.at.xy = (px / d.snap - 1.0) * o.at.w;
-        }
-        o.k = float(v.normal.w) / 16.0;
-        float4 colour = float4(v.colour);
-        o.st = float2(v.st) + (kPass == 2 ? float2(0) : d.scroll);
-        if (kReadsLight && d.light >= 0) {
-            const device float4 *q = quads + d.light * 22;
-            const float4 nature = q[18], diffuse = q[19], specular = q[20], gloss = q[21];
-            const float3 n = max(float3(v.normal.xyz) / 127.0, -1.0), seen = own - q[12].xyz;
-            float3 r = seen - n * (2.0 * dot(seen, n));
-            r *= vu_inverse_root(dot(r, r));
-            const float3 to_light = q[4].xyz * n.x + q[5].xyz * n.y + q[6].xyz * n.z;
-            const float3 to_shine = max(q[4].xyz * r.x + q[5].xyz * r.y + q[6].xyz * r.z, float3(nature.z));
-            const float2 power = kGloss ? gloss.xy : nature.xy;
-            float3 lit = colour.rgb;
-            if (kLit) {
-                const float3 share = max(to_light, 0.0);
-                float3 sum = q[3].xyz;
-                float alpha = q[3].w, first = 0;
-                for (int i = 0; i < 3; i++) {
-                    const float shine = vu_pow(to_shine[i], power.x, power.y);
-                    if (i == 0) first = shine;
-                    sum += q[i].xyz * (diffuse.xyz * share[i] + specular.xyz * shine);
-                    alpha += q[i].w * share[i];
-                }
-                lit = floor(clamp(sum * (1.0 + (colour.rgb - 255.0) * nature.w), 0.0, 255.0));
-                colour = float4(lit, floor(clamp(kGloss ? gloss.z + gloss.w * first : alpha, 0.0, 255.0)));
-            }
-            if (kRoad) colour.a = floor(clamp(gloss.z + gloss.w * vu_pow(to_shine.x, gloss.x, gloss.y), 0.0, 255.0));
-            if (kPass == 2) {
-                const float3 turn = float3(-1, 1, -1);
-                const float3 m = q[14].xyz * turn * r.x + q[15].xyz * turn * r.y + q[16].xyz * turn * r.z, h = m + float3(0, 0, 1);
-                o.st = m.xy * vu_inverse_root(dot(h, h)) * 0.5 + 0.5;
-                colour = float4(kGloss ? lit : float3(128), float(int(diffuse.w + specular.w * m.z) & 255));
-            }
-        }
-        o.colour = colour;
     }
+    if (d.snap.x > 0.0 && o.at.w > 0.0) {               // the GS's sixteenths of a pixel
+        const float2 px = floor((o.at.xy / o.at.w + 1.0) * d.snap * 16.0 + 0.5) / 16.0;
+        o.at.xy = (px / d.snap - 1.0) * o.at.w;
+    }
+    o.k = float(v.normal.w) / 16.0;
+    float4 colour = float4(v.colour);
+    o.st = float2(v.st) + (kPass == 2 ? float2(0) : d.scroll);
+    if (kReadsLight && d.light >= 0) {
+        const device float4 *q = quads + d.light * 22;
+        const float4 nature = q[18], diffuse = q[19], specular = q[20], gloss = q[21];
+        const float3 n = max(float3(v.normal.xyz) / 127.0, -1.0), seen = own - q[12].xyz;
+        float3 r = seen - n * (2.0 * dot(seen, n));
+        r *= vu_inverse_root(dot(r, r));
+        const float3 to_light = q[4].xyz * n.x + q[5].xyz * n.y + q[6].xyz * n.z;
+        const float3 to_shine = max(q[4].xyz * r.x + q[5].xyz * r.y + q[6].xyz * r.z, float3(nature.z));
+        const float2 power = kGloss ? gloss.xy : nature.xy;
+        float3 lit = colour.rgb;
+        if (kLit) {
+            const float3 share = max(to_light, 0.0);
+            float3 sum = q[3].xyz;
+            float alpha = q[3].w, first = 0;
+            for (int i = 0; i < 3; i++) {
+                const float shine = vu_pow(to_shine[i], power.x, power.y);
+                if (i == 0) first = shine;
+                sum += q[i].xyz * (diffuse.xyz * share[i] + specular.xyz * shine);
+                alpha += q[i].w * share[i];
+            }
+            lit = floor(clamp(sum * (1.0 + (colour.rgb - 255.0) * nature.w), 0.0, 255.0));
+            colour = float4(lit, floor(clamp(kGloss ? gloss.z + gloss.w * first : alpha, 0.0, 255.0)));
+        }
+        if (kRoad) colour.a = floor(clamp(gloss.z + gloss.w * vu_pow(to_shine.x, gloss.x, gloss.y), 0.0, 255.0));
+        if (kPass == 2) {
+            const float3 turn = float3(-1, 1, -1);
+            const float3 m = q[14].xyz * turn * r.x + q[15].xyz * turn * r.y + q[16].xyz * turn * r.z, h = m + float3(0, 0, 1);
+            o.st = m.xy * vu_inverse_root(dot(h, h)) * 0.5 + 0.5;
+            colour = float4(kGloss ? lit : float3(128), float(int(diffuse.w + specular.w * m.z) & 255));
+        }
+    }
+    o.colour = colour;
     o.inside[0] = o.at.z;
     o.at.y = -o.at.y;                                       // the GS counts lines down, Metal's clip space up
     o.number = float2(d.factor, d.lod_scale);

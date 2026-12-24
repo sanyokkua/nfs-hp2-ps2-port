@@ -11,13 +11,13 @@ constexpr MTLPixelFormat COLOUR = MTLPixelFormatBGRA8Unorm, DEPTH = MTLPixelForm
 
 enum Texel { NO_TEXTURE, GPU_FILTER, GS_SUMS, ANISOTROPIC };
 enum Factor { WHOLE, BY_ALPHA, FIXED, BY_TARGET, KEEP_COLOUR };
-enum Shape { STRIPS, PARTICLES, SPRITES };
+enum Shape { STRIPS, SPRITES };
 
 // what a strip's pipeline is made for; equal kinds share one
 union Kind {
     struct {
         uint32_t pass : 2, texel : 2, function : 2, alpha_test : 1, factor : 3, bits16 : 1, lit : 1, road : 1, gloss : 1, shape : 2, ball : 1, own_map : 1;
-        uint32_t blend : 3;             // NativeBlend
+        uint32_t blend : 3;             // draw::Blend
         uint32_t alpha_only : 1;        // the target's alpha alone
         uint32_t samples : 3;           // 1, 2, 4
     };

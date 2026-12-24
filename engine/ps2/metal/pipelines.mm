@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "native.h"
+#include "frame.h"
 #include "smaa/AreaTex.h"
 #include "smaa/SearchTex.h"
 
@@ -113,12 +113,12 @@ id<MTLRenderPipelineState> strip(Kind k)
     } else {
         const MTLBlendFactor one = MTLBlendFactorOne;
         switch (k.blend) {                          // the shader has multiplied the colour by its factor
-        case NB_ALPHA: blending(a, one, MTLBlendFactorOneMinusSourceAlpha, MTLBlendOperationAdd, false); break;
-        case NB_ADD: blending(a, one, one, MTLBlendOperationAdd, false); break;
-        case NB_SUB: blending(a, one, one, MTLBlendOperationReverseSubtract, false); break;
-        case NB_DEST: blending(a, MTLBlendFactorDestinationAlpha, one, MTLBlendOperationAdd, true); break;
-        case NB_LERP_DEST: blending(a, MTLBlendFactorDestinationAlpha, MTLBlendFactorOneMinusDestinationAlpha, MTLBlendOperationAdd, true); break;
-        case NB_KEEP: a.writeMask = MTLColorWriteMaskAlpha; break;
+        case draw::BLEND_ALPHA: blending(a, one, MTLBlendFactorOneMinusSourceAlpha, MTLBlendOperationAdd, false); break;
+        case draw::BLEND_ADD: blending(a, one, one, MTLBlendOperationAdd, false); break;
+        case draw::BLEND_SUBTRACT: blending(a, one, one, MTLBlendOperationReverseSubtract, false); break;
+        case draw::BLEND_ADD_BY_TARGET: blending(a, MTLBlendFactorDestinationAlpha, one, MTLBlendOperationAdd, true); break;
+        case draw::BLEND_OVER_BY_TARGET: blending(a, MTLBlendFactorDestinationAlpha, MTLBlendFactorOneMinusDestinationAlpha, MTLBlendOperationAdd, true); break;
+        case draw::BLEND_KEEP: a.writeMask = MTLColorWriteMaskAlpha; break;
         }
     }
     id<MTLRenderPipelineState> p = make(picture_library, @"strip_vertex", @"strip_fragment", constants_of(k), d);

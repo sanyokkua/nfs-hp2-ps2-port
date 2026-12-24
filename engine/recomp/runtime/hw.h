@@ -18,8 +18,6 @@ void window_monitor_size(int index, int &w, int &h);     // of screen 1 and up, 
 void window_set_monitor(int index);         // from any thread; saves hp2.ini; 0: where the window is, 1 and up: moved to that screen
 void window_screen_size(int &w, int &h);    // the monitor the window is on (the main one before there is a window), in pixels
 void window_view_size(int &w, int &h);  // the resolution: the setting's window, or fullscreen the size chosen for it (the monitor's own as it comes)
-// native_vk.cpp: the most multisampling and anisotropy the GPU in use has (0: none); false until there is a device
-bool native_vk_limits(int &aa, int &aniso);
 void window_quit();                     // from any thread; closes the window and ends the program
 // the program again, for another profile: a save is the game's whole state, and a new profile needs the game's start
 void window_relaunch(const std::string &profile);

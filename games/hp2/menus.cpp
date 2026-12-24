@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "button_icons.h"
+#include "frame.h"
 #include "hw.h"
 #include "memory_card.h"
 #include "menu_objects.h"
@@ -216,7 +217,6 @@ static void cheats_frame()
 }
 
 // ---- the memory card's screens, without their waits for a card ----
-void native_notice_saved();                 // a small word in the corner
 constexpr int LONG_AGO = 40000;
 static void timer_ran_out(Ctx &c)
 {
@@ -241,7 +241,7 @@ void HOOK_DisplayMessage__15MemcardPrompteriii(Ctx &c, void (*orig)(Ctx &))
 {
     const Inside inside(c);
     const u32 id = c.r[5].w[0];
-    if (id == 151005) native_notice_saved();
+    if (id == 151005) picture_note_saved();
     const bool only_says_what_goes_on = (id >= 151001 && id <= 151005) || id == 151013;
     if (!only_says_what_goes_on) orig(c);
 }

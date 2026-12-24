@@ -2,16 +2,14 @@
 // The game's textures (TextureInfo) as RGBA with the GS's bytes: alpha 0x80 is one, the shaders do the GS's sums on them.
 // Facts: docs/clean-room/P5b-display-lists.md, 1.
 #include <algorithm>
-#include <chrono>
 #include <cstring>
 #include <unordered_map>
 
 #include "button_icons.h"
 #include "gs_layout.h"
-#include "native.h"
-#include "ps2.h"
+#include "lists.h"
 
-std::mutex g_native_tex_mutex;
+std::mutex draw::textures_mutex;
 
 namespace {
 
@@ -32,9 +30,7 @@ struct Info {                               // what is read of a TextureInfo
     u32 palette() const { return LW(at + 0x94); }
 };
 
-std::vector<NativeTexUpload> s_decoded;
-double s_time;
-u32 s_count;
+std::vector<draw::Upload> s_decoded;
 
 inline u64 stir(u64 h, u64 w)
 {
@@ -86,18 +82,18 @@ bool begins(const char *name, const char *with) { return !strncmp(name, with, st
 // The track's map in a race is shown several times larger than it is, and the game asks for its nearest pixels: squares. Smooth here.
 bool track_map(const char *name) { return begins(name, "TRACK") && strlen(name) >= 11 && !strcmp(name + 7, "_MAP"); }
 
-NativeTexture *look(const Info &t, u32 frame)
+draw::Texture *look(const Info &t)
 {
-    static std::unordered_map<u64, NativeTexture> all;
+    static std::unordered_map<u64, draw::Texture> all;
     const int depth = t.depth(), w = t.width(), h = t.height();
     const bool has_palette = depth == 4 || depth == 8;
     if (!t.image() || !(depth == 32 || (has_palette && t.palette())) || !w || !h || w > 2048 || h > 2048) return nullptr;
-    NativeTexture &tex = all[(u64)t.image() << 32 | (has_palette ? t.palette() : 0)];
-    if (tex.frame == frame && tex.w) return &tex;
+    draw::Texture &tex = all[(u64)t.image() << 32 | (has_palette ? t.palette() : 0)];
+    if (tex.frame == lists::frame_number && tex.w) return &tex;
     bool on_gpu;
     {
-        std::lock_guard<std::mutex> hold(g_native_tex_mutex);           // the renderer lets a texture go by this frame number
-        tex.frame = frame;
+        std::lock_guard<std::mutex> hold(draw::textures_mutex);           // the renderer lets a texture go by this frame number
+        tex.frame = lists::frame_number;
         on_gpu = tex.loaded;
     }
     const char *const name = t.name();
@@ -114,7 +110,6 @@ NativeTexture *look(const Info &t, u32 frame)
     if (track_map(name)) tex.mag_linear = tex.min_linear = true;
     if (on_gpu && tex.sum == sum && tex.image_w == w && tex.image_h == h) return &tex;
 
-    const auto start = std::chrono::steady_clock::now();
     const int fw = t.full_width(), fh = t.full_height();
     if (fw < w || fh < h) return nullptr;
     tex.sum = sum;
@@ -123,7 +118,7 @@ NativeTexture *look(const Info &t, u32 frame)
     tex.levels = smaller >= 2 ? std::clamp(1 + t.more_levels(), 1, most) : 1;
     snprintf(tex.name, sizeof tex.name, "%s", name);
 
-    NativeTexUpload up;
+    draw::Upload up;
     size_t size = 0;
     for (int l = 0; l < tex.levels; l++) size += (size_t)at_level(w, fw, l).full * at_level(h, fh, l).full;
     up.px.resize(size);
@@ -143,43 +138,39 @@ NativeTexture *look(const Info &t, u32 frame)
     up.repeat_s = tex.repeat_s, up.repeat_t = tex.repeat_t, up.mag_linear = tex.mag_linear, up.min_linear = tex.min_linear, up.mip_linear = tex.mip_linear;
     s_decoded.push_back(std::move(up));
     {
-        std::lock_guard<std::mutex> hold(g_native_tex_mutex);
+        std::lock_guard<std::mutex> hold(draw::textures_mutex);
         tex.loaded = true;
     }
-    s_time += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), s_count++;
     return &tex;
 }
 
 }   // namespace
 
-NativeTexture *native_texture(u32 info, u32 frame)
+namespace lists {
+draw::Texture *texture_of(u32 info)
 {
     if (!info) return nullptr;
     // every draw asks, mostly for a texture this frame has looked at already
     struct Last {
         u32 info, image, palette, frame;
-        NativeTexture *tex;
+        draw::Texture *tex;
     };
     static Last last[1024];
     const Info t{info};
     Last &l = last[info >> 4 & 1023];
-    if (l.tex && l.info == info && l.frame == frame && l.image == t.image() && l.palette == t.palette()) return l.tex;
-    NativeTexture *const tex = look(t, frame);
-    l = {info, t.image(), t.palette(), frame, tex};
+    if (l.tex && l.info == info && l.frame == frame_number && l.image == t.image() && l.palette == t.palette()) return l.tex;
+    draw::Texture *const tex = look(t);
+    l = {info, t.image(), t.palette(), frame_number, tex};
     return tex;
 }
 
-void native_texture_take_uploads(std::vector<NativeTexUpload> &out)
+void take_uploads(std::vector<draw::Upload> &out)
 {
     std::move(s_decoded.begin(), s_decoded.end(), std::back_inserter(out));
     s_decoded.clear();
 }
-void native_texture_take_time(double &ms, u32 &decoded)
-{
-    ms = s_time, decoded = s_count;
-    s_time = 0, s_count = 0;
-}
-u16 native_tex_mode(const NativeTexture &t)
+u16 texture_mode(const draw::Texture &t)
 {
     return (u16)(t.repeat_s | t.repeat_t << 1 | t.mag_linear << 2 | t.min_linear << 3 | t.mip_linear << 4 | (t.levels - 1) << 8);
 }
+}   // namespace lists

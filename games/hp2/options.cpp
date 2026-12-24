@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "frame.h"
 #include "hw.h"
 #include "settings.h"
 #include "texts.h"
@@ -68,7 +69,7 @@ void save() { settings_save(); }
 int gpu_limit(int what)     // the most the graphics card has: 0 multisampling, 1 anisotropy
 {
     int aa = 8, aniso = 16;
-    native_vk_limits(aa, aniso);
+    picture_limits(aa, aniso);
     return what ? aniso : aa;
 }
 

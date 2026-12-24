@@ -23,7 +23,15 @@ games/hp2/pointer.cpp
 games/hp2/player_names.cpp
 games/hp2/race_time.cpp
 games/hp2/draw/textures.cpp
-engine/recomp/runtime/native.cpp
+games/hp2/draw/strips.cpp
+games/hp2/draw/packets.cpp
+games/hp2/draw/flat.cpp
+games/hp2/draw/between.cpp
+games/hp2/draw/particles.cpp
+games/hp2/draw/shadows.cpp
+games/hp2/draw/views.cpp
+games/hp2/draw/lists.cpp
+games/hp2/steps.cpp
 engine/recomp/runtime/window_host.cpp
 engine/recomp/runtime/pad_host.cpp
 engine/ps2/metal/levels.cpp
