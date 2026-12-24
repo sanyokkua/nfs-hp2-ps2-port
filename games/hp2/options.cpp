@@ -493,7 +493,8 @@ void build()
         "A little more work for the graphics chip."}, CHOICES(k_aniso), 0, get_aniso, set_aniso);
     row(OV_GRAPHICS, "Ambient Occlusion", {"Adds soft shading where surfaces meet.", "Darker places under cars, by walls and kerbs. Races, at once.",
         "The PS2 had none of it. More work for the graphics chip."}, CHOICES(k_onoff), 0, get_ao, set_ao);
-    row(OV_GRAPHICS, "Dithering", {"Hides the colour steps in smooth gradients.", "Smoother skies, in the menus too, at once.", "None."},
+    row(OV_GRAPHICS, "Dithering", {"Breaks up the faint bands of colour in skies, fog and dark places with fine noise.",
+        "A very small change, in the menus too, at once. Look at a dusk sky; a higher Gamma makes the bands easier to see.", "None."},
         CHOICES(k_onoff), 0, get_deband, set_deband);
     row(OV_GRAPHICS, "Brightness", {"Makes the picture lighter or darker, all over.", "The whole picture, at once.", "Far from 0, light or dark detail is lost."},
         range_labels(-50, 50, 5, fmt_signed), 21, 10, get_bright, set_bright);
