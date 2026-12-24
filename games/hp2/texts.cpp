@@ -45,6 +45,9 @@ static const GameText GAME_TEXTS[] = {
               "Caricamento non riuscito.@Riprovare?", "No se pudo cargar la partida.@¿Reintentar?", "Spelet kunde inte laddas.@Försöka igen?"}},
     {151024, {"The saved game could not be loaded.", "Le chargement a échoué.", "Das Laden ist fehlgeschlagen.", "Caricamento non riuscito.",
               "No se pudo cargar la partida.", "Spelet kunde inte laddas."}},
+    {151022, {"Current settings will be replaced by those of the saved game. Continue?", "Les paramètres actuels seront remplacés par ceux de la sauvegarde. Continuer ?",
+              "Die jetzigen Einstellungen werden durch die gespeicherten ersetzt. Fortfahren?", "Le impostazioni attuali saranno sostituite da quelle salvate. Continuare?",
+              "Los ajustes actuales se cambiarán por los guardados. ¿Continuar?", "De nuvarande inställningarna ersätts av de sparade. Fortsätta?"}},
 };
 constexpr int TITLE_LINE = 10000, CARD_NAME = 150004;
 constexpr u32 TITLE_ROOM = 64;

@@ -5,16 +5,11 @@ This project's own code is under the MIT license (LICENSE): the translators, the
 this game's part (games/hp2/), the scripts and the icon. The settings menu (overlay/), the installer (installer/) and some tools
 are the porting kit's own code, MIT as well.
 
-Versions 0.1.0 and 0.2.0 were built on nfshp2-port-win by ZloiKILLER (https://github.com/ZloiKILLER/nfshp2-port-win) with host
-files of nfshp2-web by Vitorini (https://github.com/vitorinii/nfshp2-web, MIT). In 0.3.0 every part of both was written again from
-descriptions of what the PS2, the game and the players' files ask for (docs/clean-room/, docs/PORTING.md section 7); none of
-their files are left here. Both are credited for the ideas in THIRD_PARTY_NOTICES.md; this repository's history keeps their
-files with their authorship.
+Versions 0.1.0 and 0.2.0 are under GPL-3.0-or-later; their source, with its authors' notices, is at those tags.
 
 The settings menu draws with Dear ImGui (MIT, LICENSES/MIT-imgui.txt) in Roboto Medium (Apache-2.0,
 LICENSES/Apache-2.0-Roboto.txt). SMAA anti-aliasing (engine/ps2/metal/smaa/) is by Jorge Jimenez and others (MIT,
-LICENSES/MIT-SMAA.txt). tests/dmg_no_game_code.sh adapts checks of NFSU2Deadware by LeoDeadware
-(https://github.com/LeoDeadware/NFSU2Deadware, MIT, LICENSES/MIT-NFSU2Deadware.txt). The app uses SDL3
+LICENSES/MIT-SMAA.txt). The app uses SDL3
 (https://github.com/libsdl-org/SDL, Zlib). Details: THIRD_PARTY_NOTICES.md.
 
 No game code or data is part of this project or its releases: the game is built on the player's Mac from their own disc.

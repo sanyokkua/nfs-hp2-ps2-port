@@ -6,7 +6,7 @@ their own disc image; the DMG holds no game code. Read [README.md](README.md), t
 causes and evidence). Method and platform notes: the porting kit (https://github.com/sanyokkua/porting-kit):
 `docs/games/nfs-hot-pursuit-2-ps2.md`, `docs/platforms/ps2.md`, `docs/engines/nfs-blackbox.md`.
 
-## Status (0.3.0, unreleased)
+## Status (0.3.0)
 
 | Area | Status |
 |---|---|
@@ -15,7 +15,7 @@ causes and evidence). Method and platform notes: the porting kit (https://github
 | Frame rate | 30, 60, or more with pictures drawn between the game's 60 frames |
 | Settings menu, installer | the porting kit's; update from 0.2.0 keeps settings and saves |
 | Not done | the game was not played to the end; lighting not compared with a PS2 |
-| Code | all our own since 0.3.0 (MIT); take nothing from nfshp2-port-win (PolyForm Strict since its 0.16) or any other port |
+| Code | all our own (MIT). Take nothing from another port of this game |
 
 ## Build, test, DMG
 

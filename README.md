@@ -9,14 +9,12 @@ no virtual PS2, the game runs as a normal Mac app with the disc's own cars, trac
 do on the PS2. On top of that, a settings menu over the game (as in the other ports in this series) gives what makes it play well
 on a Mac: 60 fps or more, a 16:9 or 16:10 picture, a higher resolution, anti-aliasing, keys and controllers.
 
-The translator, the PlayStation 2 runtime, the renderer (on Apple's Metal) and the rest are this project's own code. The first two
-versions were built on [nfshp2-port-win](https://github.com/ZloiKILLER/nfshp2-port-win) by **ZloiKILLER**, the port for Windows of this
-game by static recompilation: thank you.
+The translator, the PlayStation 2 runtime, the renderer (on Apple's Metal), the sound, the settings menu and the installer are this
+project's own code. It is one of a [series](https://github.com/sanyokkua/porting-kit) with one settings menu, one installer and one
+layout of files, for example [NFS Underground](https://github.com/sanyokkua/nfsu-xbox-port) and
+[NFS Underground 2](https://github.com/sanyokkua/nfsu2-xbox-port).
 
-Its style is that of the other ports in this series ([NFS Underground 2](https://github.com/sanyokkua/nfsu2-xbox-port),
-[NFS Underground](https://github.com/sanyokkua/nfsu-xbox-port), [ProStreet](https://github.com/sanyokkua/speedbreaker-prostreet)).
-
-**Status:** races, the menus and saves work at 60 fps on an M1 Pro with a gamepad.
+**Status:** races, menus, sound, saving, gamepad and rumble work on an M1 Pro, at a steady 60 fps with most effects on.
 
 - It is an experiment, worked on when time allows; it is **not actively supported**.
 - The game has **not been played from start to finish** on it.
@@ -76,14 +74,15 @@ to watch out for. **Exit Game** and **Close Menu** are at the bottom. Every chan
 | Graphics | Window; Aspect Ratio (4:3 as on the PS2, your screen's shape, 16:10, 16:9, 21:9, with black bars where the screen differs); Resolution; Render Scale (above 100% the picture is drawn larger than the screen and scaled down); VSync; Frame Rate (30 as on the PS2, 60, 120 and more); Show FPS; Draw Distance; Level of Detail; Reflections; Shadows; Particles; Anti-aliasing; Anisotropic Filtering; Ambient Occlusion; Dithering; Brightness; Contrast; Gamma |
 | Sound | Master Volume (the game's own sliders are in its Options > Audio) |
 | Controls | the driving keys, Stick Dead Zone, Steering, Button Icons, Player 2 |
-| Tweaks | the developers' Debug Menu (in the pause menu), the game's cheats: Effects, Cars, Cop Cars, Tracks |
+| Tweaks | the developers' Debug Menu (in the pause menu), the game's cheats (Cars, Cop Cars, Tracks) and its easter eggs, one by one |
 | Other | Language, the game's folders, about |
 
 ### Saving and quitting
 
-The game saves the way it does on a PS2: to its memory card, from its menus (Options > Load/Save, and when it asks). The card is
-`saves/` in your folder. To quit: **Exit** in the main menu, **Exit Game** in the settings menu (both ask first), **Cmd+Q**, or
-close the window; the game's progress is written to the card first. **Cmd+Enter** or **Cmd+F** switches full screen.
+**Options > Save/Load** saves, loads and switches **Autosave** (with left and right). Autosave writes the save when you switch it on and
+after a finished event. The save is one file, `saves/save.dat` in your folder. To quit: **Exit** in the main menu, **Exit Game** in
+the settings menu (both ask first), **Cmd+Q**, or close the window; your progress is written first. **Cmd+Enter** or **Cmd+F**
+switches full screen.
 
 ### Your files
 
@@ -102,12 +101,16 @@ on the first start: the last profile's save becomes the memory card.
 
 ## Screenshots
 
+On a MacBook Pro's own screen, drawn at 3456 x 2168.
+
 | | |
 |---|---|
-| ![The start of a race, tire smoke](docs/screenshots/race-start-smoke.webp) | ![A corner by the lighthouse](docs/screenshots/lighthouse-corner.webp) |
-| The start of a race | A corner by the lighthouse |
-| ![A mountain road](docs/screenshots/mountain-road.webp) | ![The coast with sailboats](docs/screenshots/coast-sailboats.webp) |
-| A mountain road | The coast with sailboats |
+| ![A mountain road](docs/screenshots/mountain-road.webp) | ![The sun over the road, from the driver's seat](docs/screenshots/dashboard-sun.webp) |
+| National Forest | The dashboard view |
+| ![The helicopter over the coast](docs/screenshots/coast-helicopter.webp) | ![The coast road](docs/screenshots/coast-road.webp) |
+| Calypso Coast, with the Pet Helicopter | The coast road |
+| ![The old town](docs/screenshots/old-town.webp) | ![The settings menu](docs/screenshots/settings-menu.webp) |
+| The old town | The settings menu |
 
 ## How it works
 
@@ -209,19 +212,17 @@ even steps and even pictures off, to compare. The installer without a window: `H
 | [Dear ImGui](https://github.com/ocornut/imgui) | Omar Cornut | draws the settings menu | MIT |
 | [Roboto](https://fonts.google.com/specimen/Roboto) | Google | the settings menu's font | Apache-2.0 |
 | [SMAA](https://github.com/iryoku/smaa) | Jorge Jimenez et al. | one of the anti-aliasing choices | MIT |
-| [NFSU2Deadware](https://github.com/LeoDeadware/NFSU2Deadware) | LeoDeadware | the "build it on the player's Mac" idea and the no-game-code test | MIT |
 
-For ideas: [nfshp2-port-win](https://github.com/ZloiKILLER/nfshp2-port-win) by ZloiKILLER,
-[nfshp2-web](https://github.com/vitorinii/nfshp2-web) by Vitorini, [PCSX2](https://github.com/PCSX2/pcsx2), Silent's PCSX2 patch with
-the trigger layouts, and [SpeedBreaker](https://github.com/SpeedBreakerProject) for the style of these ports.
+[PCSX2](https://github.com/PCSX2/pcsx2)'s public descriptions of the PS2's floats helped, and Silent's PCSX2 patch gave the idea of the
+layouts with throttle and brake on the triggers.
 
 The license texts are in [LICENSES/](LICENSES/) and in the installer (`Contents/Resources/kit/licenses/`); details in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-MIT ([LICENSE](LICENSE), [NOTICE](NOTICE)). Versions 0.1.0 and 0.2.0 were GPL-3.0-or-later and held nfshp2-port-win's and
-nfshp2-web's files; they are in this repository's history with their authorship.
+MIT ([LICENSE](LICENSE), [NOTICE](NOTICE)). Versions 0.1.0 and 0.2.0 are under GPL-3.0-or-later; their source, with its authors'
+notices, is at those tags.
 
 ## Legal notice
 
