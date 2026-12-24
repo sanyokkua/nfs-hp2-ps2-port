@@ -7,5 +7,5 @@ void button_icons_frame();                          // the game's thread
 u32 button_icons_version();                         // changes with them: the renderer's textures of them are old then
 void replay_bar_icons(u32 *pixels, int pitch);      // onto the bar's picture, 640 wide (RGBA, alpha 128 = opaque)
 
-extern bool playstation_pad;                        // the gamepad in use has PlayStation's buttons (kept by window_host.cpp)
+extern bool playstation_pad;                        // the gamepad in use has PlayStation's buttons (kept by controls.cpp)
 extern bool playstation_layouts;                    // the layouts' screen shows PlayStation's

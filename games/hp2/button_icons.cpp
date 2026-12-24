@@ -10,7 +10,7 @@
 
 #include "game.h"
 #include "gs_layout.h"
-#include "hw.h"
+#include "controls.h"
 #include "settings.h"
 #include "texts.h"
 
@@ -254,7 +254,7 @@ void repaint(const Looks &looks, const Font &icons, const Font &letters)
 void button_icons_frame()
 {
     // The layouts' screen shows what a gamepad's buttons do in a race, whatever is in use
-    const bool layouts = game::menu_hash() == LAYOUTS_SCREEN, pad_in_use = window_input_kind() == 1;
+    const bool layouts = game::menu_hash() == LAYOUTS_SCREEN, pad_in_use = gamepad_in_use();
     Looks now;
     now.pad = pad_in_use || layouts;
     now.driving = layouts || (game::racing() && !game::menu_over_race());

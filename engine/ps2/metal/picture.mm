@@ -20,9 +20,8 @@
 
 #include "../../src/mac/fps_meter.h"
 #include "../ps2.h"
-#include "hw.h"
 #include "frame.h"
-#include "host_mac.h"
+#include "window.h"
 #include "overlay.h"
 #include "picture.h"
 #include "settings.h"
@@ -134,7 +133,7 @@ void room(id<MTLBuffer> __strong &b, size_t bytes)
 void follow_window()
 {
     int w = 0, h = 0;
-    host_view_pixels(w, h);
+    window_pixels(w, h);
     if (w <= 0 || h <= 0) return;                       // minimised: what there was stays
     if (settings.fullscreen && settings.full_w > 0 && settings.full_h > 0) w = std::min(w, settings.full_w), h = std::min(h, settings.full_h);
     static int seen;
@@ -1065,7 +1064,7 @@ CAMetalLayer *window_layer()
 {
     static CAMetalLayer *layer;
     if (!layer) {
-        layer = (__bridge CAMetalLayer *)host_metal_layer();
+        layer = (__bridge CAMetalLayer *)window_metal_layer();
         if (!layer) return nil;
         layer.device = gpu::device();
         layer.pixelFormat = gpu::COLOUR;
@@ -1143,7 +1142,7 @@ void draw_one(const draw::Frame &f, float when, bool last)
         id<CAMetalDrawable> drawable = nil;
         CAMetalLayer *const layer = window_layer();
         int w = 0, h = 0;
-        host_view_pixels(w, h);
+        window_pixels(w, h);
         if (layer && w > 0 && h > 0) drawable = [layer nextDrawable];
         if (drawable) {
             w = (int)drawable.texture.width, h = (int)drawable.texture.height;
@@ -1265,7 +1264,7 @@ bool picture_draw(draw::Frame &frame)
     frame.uploads.clear();
     if (failed) return false;
     if (!ready) {
-        if (!host_metal_layer()) return false;          // no window yet
+        if (!window_metal_layer()) return false;          // no window yet
         if (!gpu::start()) {
             failed = true;
             return false;
@@ -1288,7 +1287,7 @@ bool picture_draw(draw::Frame &frame)
 
 uint32_t picture_cache_vertices() { return g_cache_said; }        // the game's thread
 
-int picture_screen_hz() { return std::max(host_refresh_hz(), 0); }
+int picture_screen_hz() { return std::max(screen_hz(), 0); }
 
 bool picture_limits(int &aa, int &aniso)              // any thread
 {

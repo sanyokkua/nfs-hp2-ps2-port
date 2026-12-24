@@ -2,9 +2,8 @@
 # NFS Hot Pursuit 2. GPL-3.0-or-later.
 """The installer's copy step: the game's files from the player's disc image into the game folder.
 
-    copy_disc.py <disc image> <game folder> <port data folder>    everything: NFSHP2/ and data/ (the program + the port's own files)
-    copy_disc.py --port-files <game folder> <port data folder>    a rebuild: the port's own files in data/ alone, from this version
-    copy_disc.py --check <game folder>                            can the game be built from these files? (undoes a copy cut short first)
+    copy_disc.py <disc image> <game folder>       everything: NFSHP2/ and data/ (the program)
+    copy_disc.py --check <game folder>            can the game be built from these files? (undoes a copy cut short first)
 
 The disc's files go to <game folder>.part first. Then each of NFSHP2 and data takes its place in the game folder; what was there
 waits in <game folder>.old, and goes back if anything fails, on Stop, or at the next run after a kill (recover). Nothing else in the
@@ -74,17 +73,6 @@ def extract(image, part):
     os.rename(os.path.join(part, disc.PROGRAM), os.path.join(part, "data", disc.PROGRAM))
 
 
-def put_port_files(port_data, data):
-    """The port's own data files over those in <game>/data; the program there stays. Each file changes in one rename."""
-    for root, _dirs, files in os.walk(port_data):
-        to = os.path.join(data, os.path.relpath(root, port_data))
-        os.makedirs(to, exist_ok=True)
-        for name in files:
-            out = os.path.join(to, name)
-            shutil.copyfile(os.path.join(root, name), out + ".new")
-            os.replace(out + ".new", out)
-
-
 def recover(dest):
     """Undo a swap that was cut short: what it had moved to <dest>.old goes back. <dest>.done: it was finished, only the old
     files were still being deleted."""
@@ -117,13 +105,12 @@ def swap(part, dest):
     shutil.rmtree(part, ignore_errors=True)
 
 
-def install(image, dest, port_data):
+def install(image, dest):
     part = dest + ".part"
     recover(dest)
     remove(part)
     try:
         extract(image, part)
-        put_port_files(port_data, os.path.join(part, "data"))
         problem = disc.installed_problem(part)
         if problem:
             raise CopyError("The files on this disc image are not complete (%s)." % problem)
@@ -146,10 +133,8 @@ def main(argv):
             if problem:
                 raise CopyError("The game files in %s cannot be used (%s). Close this window and open the installer again, choose Remove "
                                 "(your saves are kept), then install from your disc image." % (argv[2], problem))
-        elif len(argv) == 4 and argv[1] == "--port-files":
-            put_port_files(argv[3], os.path.join(argv[2], "data"))
-        elif len(argv) == 4 and not argv[1].startswith("--"):
-            install(argv[1], argv[2].rstrip("/"), argv[3])
+        elif len(argv) == 3 and not argv[1].startswith("--"):
+            install(argv[1], argv[2].rstrip("/"))
         else:
             print(__doc__, file=sys.stderr)
             return 2

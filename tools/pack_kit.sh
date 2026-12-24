@@ -15,7 +15,7 @@ cp VERSION "$KIT/"
 tools/make_icon.sh "$KIT/hp2.icns"
 cp build/deps/lib/libSDL3.0.dylib "$KIT/libs/"
 # build/: the sources in the places sources.txt names, no generated code (build_game.sh makes it from the player's disc)
-rsync -a --exclude work --exclude __pycache__ --exclude headless_stubs.cpp --exclude native_vk.cpp --exclude shaders engine "$KIT/build/"
+rsync -a --exclude work --exclude __pycache__ engine "$KIT/build/"
 rsync -a --exclude tests --exclude vulkan --exclude 'imgui_impl_vulkan.*' --exclude __pycache__ overlay "$KIT/build/"
 rsync -a --exclude tests --exclude game.json games/hp2 "$KIT/build/games/"
 cp VERSION "$KIT/build/"

@@ -115,17 +115,12 @@ step_disc() {
 }
 
 step_copy() {
-  local port_data="$PORT_KIT/build/engine/recomp/data"
-  if [ "$PORT_MODE" = rebuild ]; then       # the disc's files stay; the port's own (texts, buttons) come from this version
-    run_relayed "The port's own files could not be put in $PORT_DATA." \
-      /usr/bin/python3 -IB "$PORT_KIT/mac/copy_disc.py" --port-files "$PORT_DATA" "$port_data"
-    return 0
-  fi
+  [ "$PORT_MODE" != rebuild ] || return 0        # the disc's files are there
   # copy_disc.py fills "<data>.part" and moves it into place; it undoes that itself when it fails or is stopped
   trap 'rm -rf "$PORT_DATA.part"; exit 143' TERM INT
   [ -e "$PORT_DATA" ] || created "$PORT_DATA"
   run_relayed "The game files could not be copied from the disc image." \
-    /usr/bin/python3 -IB "$PORT_KIT/mac/copy_disc.py" "$PORT_SOURCE" "$PORT_DATA" "$port_data"
+    /usr/bin/python3 -IB "$PORT_KIT/mac/copy_disc.py" "$PORT_SOURCE" "$PORT_DATA"
   trap - TERM INT
 }
 

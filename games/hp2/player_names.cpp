@@ -3,7 +3,7 @@
 // gets the grid, and either sets either name. Both ways work on the text the game's grid holds, and one can take over from the other.
 #include <algorithm>
 
-#include "hw.h"
+#include "controls.h"
 #include "library.h"
 #include "menu_objects.h"
 #include "menus.h"
@@ -79,27 +79,26 @@ struct Entry {                              // the game's NameEntry screen
     }
     void typed_frame() const
     {
-        if (window_input_kind() == 1) {     // a gamepad: the grid, with what is typed so far
+        if (gamepad_in_use()) {     // a gamepad: the grid, with what is typed so far
             typing.on = false;
-            window_text_end();
+            typing_end();
             typing.cursor = typing.name.size();
             show_typed();
             show_keys(true);
             return grid_has_input(true);
         }
         call(0x24CA60, grid());             // the cursor's pulse: the game's screen does this only while its grid has the input
-        constexpr int ENTER = 13, ESCAPE = 27;
-        while (const int ch = window_text_next()) {
-            if (ch != ENTER && ch != ESCAPE) {
+        while (const int ch = typing_next()) {
+            if (ch != TYPED_ENTER && ch != TYPED_ESCAPE) {
                 typing.key(ch);
                 show_typed();
                 continue;
             }
             typing.on = false;
-            window_text_end();
+            typing_end();
             close(typing.player);
             typing.name.erase(typing.name.find_last_not_of(' ') + 1);
-            const bool keep = ch == ENTER && !typing.name.empty();
+            const bool keep = ch == TYPED_ENTER && !typing.name.empty();
             if (keep) {
                 char room[11] = {};
                 typing.name.copy(room, LONGEST);
@@ -123,7 +122,7 @@ void HOOK_HandleEvent__9NameEntry13ScreenMessageP18ScreenCallbackData(Ctx &c, vo
     const auto done_with = [&] {            // the screen need not do anything about this button
         if (message <= LAST_BUTTON) SW(data + 8, 1);
     };
-    const bool keyboard = window_input_kind() != 1;
+    const bool keyboard = !gamepad_in_use();
     grid_up = entry.grid_has_input();
 
     if (typing.on) {
@@ -135,7 +134,7 @@ void HOOK_HandleEvent__9NameEntry13ScreenMessageP18ScreenCallbackData(Ctx &c, vo
         if (message != TICK) return done_with();
         orig(c);
         entry.grid_has_input(false);
-        window_text_begin(true);
+        typing_begin(true);
         return entry.type((int)LW(entry.grid() + 4), guest_text(entry.grid() + 0x84));
     }
     if (grid_up && message == BACK) {       // the game takes the name by it; here it leaves the name as it was
@@ -159,7 +158,7 @@ void HOOK_HandleEvent__9NameEntry13ScreenMessageP18ScreenCallbackData(Ctx &c, vo
                 typing.player = player;
                 if (keyboard) {
                     entry.open(player);
-                    window_text_begin();
+                    typing_begin();
                     return entry.type(player, "");
                 }
             }

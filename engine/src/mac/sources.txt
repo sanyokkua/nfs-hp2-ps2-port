@@ -32,12 +32,12 @@ games/hp2/draw/shadows.cpp
 games/hp2/draw/views.cpp
 games/hp2/draw/lists.cpp
 games/hp2/steps.cpp
-engine/recomp/runtime/window_host.cpp
-engine/recomp/runtime/pad_host.cpp
+games/hp2/controls.cpp
+games/hp2/layouts.cpp
 engine/ps2/metal/levels.cpp
 engine/ps2/metal/pipelines.mm
 engine/ps2/metal/picture.mm
-engine/src/mac/host_sdl.cpp
+engine/src/mac/window.cpp
 engine/src/mac/keys.cpp
 engine/src/mac/audio_sdl.cpp
 engine/src/mac/player.cpp

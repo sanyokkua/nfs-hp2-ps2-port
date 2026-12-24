@@ -27,12 +27,10 @@ using namespace ov;
 // ---- the runtime and the host, as far as the table needs them ----
 static int g_jobs, g_language;
 static bool g_cheats[4];
-void window_view_size(int &w, int &h) { w = 1600, h = 1000; }
-void window_set_fullscreen(bool on) { settings.fullscreen = on; }
 bool picture_limits(int &aa, int &aniso) { aa = 4, aniso = 16; return true; }
-void host_display_pixels(int &w, int &h) { w = 3456, h = 2234; }
-void host_view_pixels(int &w, int &h) { w = 1600, h = 1000; }
-int host_refresh_hz() { return 120; }
+void screen_pixels(int &w, int &h) { w = 3456, h = 2234; }
+void window_pixels(int &w, int &h) { w = 1600, h = 1000; }
+int screen_hz() { return 120; }
 void game::later(std::function<void()> f) { g_jobs++; f(); }
 bool cheats_on(int s) { return g_cheats[s]; }
 static int g_eggs[9];

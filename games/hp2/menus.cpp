@@ -8,7 +8,8 @@
 
 #include "button_icons.h"
 #include "frame.h"
-#include "hw.h"
+#include "controls.h"
+#include "window.h"
 #include "memory_card.h"
 #include "menu_objects.h"
 #include "settings.h"
@@ -281,6 +282,6 @@ void HOOK_Tick__17FlailerScreenList(Ctx &c, void (*orig)(Ctx &))
     button_icons_frame();
     pointer_frame();
     cheats_frame();
-    window_text_arm(name_typing_wanted());
+    typing_listen(name_typing_wanted());
     run_later_work();
 }

@@ -11,6 +11,7 @@
 #include "hardware.h"
 #include "library.h"
 #include "memory_card.h"
+#include "../pads.h"
 #include "spu2.h"
 
 namespace fs = std::filesystem;
@@ -25,9 +26,13 @@ bool serves(u32) { return false; }
 bool call(u32, u32, u32, u32, u32, u32) { return false; }
 void copy_in(u32, u32, u32) {}
 }
-u16 window_pad(u8 sticks[4], u8 pressure[12]) { return memset(sticks, 0x80, 4), memset(pressure, 7, 12), (u16)0xBFFF; }
-u16 window_pad2(u8 sticks[4], u8 pressure[12]) { return window_pad(sticks, pressure); }
-void window_rumble_port(int, int, int) {}
+PadReport pad_report(int)
+{
+    PadReport r;
+    r.buttons = 0xBFFF;
+    return memset(r.pressures, 7, sizeof r.pressures), r;
+}
+void pad_motors(int, bool, int) {}
 
 #define LIBRARY(name) void HLE_##name(Ctx &);
 LIBRARY(sceMcOpen) LIBRARY(sceMcClose) LIBRARY(sceMcRead) LIBRARY(sceMcWrite) LIBRARY(sceMcGetInfo) LIBRARY(sceMcGetDir) LIBRARY(sceMcMkdir) LIBRARY(sceMcDelete)

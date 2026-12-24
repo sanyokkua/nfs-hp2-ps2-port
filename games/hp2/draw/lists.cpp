@@ -13,7 +13,8 @@
 
 #include "button_icons.h"
 #include "gs_layout.h"
-#include "hw.h"
+#include "controls.h"
+#include "hardware.h"
 #include "library.h"
 #include "settings.h"
 #include "steps.h"
@@ -328,7 +329,7 @@ void end_frame()
     flat_end();
     shadows_end();
     occlusion_end();
-    window_cursor_frame();
+    controls_frame();
     take_uploads(frame.uploads);
     note_the_race();
     frame.number = frame_number;

@@ -28,7 +28,7 @@ class SameBuild(unittest.TestCase):
 
     def test_the_flags(self):
         cmake, sh = read("engine/CMakeLists.txt"), read("mac/build_game.sh")
-        common = re.search(r"set\(HP2_FLAGS ([^)]*?) -include", cmake).group(1)
+        common = re.search(r"set\(HP2_FLAGS ([^)]*)\)", cmake).group(1)
         self.assertIn(common, sh)
         for d in ("HP2_HOST_MAIN", 'OVERLAY_PREFIX="HP2"'):
             self.assertIn(d, cmake)

@@ -51,8 +51,6 @@ class Base(unittest.TestCase):
         real = "6397d4425d55056678ed5a405cc81542f7d4d2ee"
         self.assertIn(real, text)
         write(path, text.replace(real, hashlib.sha1(PROGRAM).hexdigest()).encode())
-        self.port = os.path.join(self.kit, "build/engine/recomp/data")
-        write(os.path.join(self.port, "lang/GERMAN.txt"), b"new text")
         self.game = os.path.join(self.t, "player folder", "game")
 
     def disc(self, files=None, name="disc.iso"):
@@ -108,17 +106,16 @@ class Copy(Base):
         return [n for n in os.listdir(os.path.dirname(self.game)) if n != "game"]
 
     def test_first_install(self):
-        code, out = self.run_py("mac/copy_disc.py", self.disc(), self.game, self.port)
+        code, out = self.run_py("mac/copy_disc.py", self.disc(), self.game)
         self.assertEqual(code, 0, out)
         self.assertEqual(sorted(os.listdir(self.game)), ["NFSHP2", "data"])
         self.assertEqual(read(os.path.join(self.game, "data/SLUS_203.62")), PROGRAM)
-        self.assertEqual(read(os.path.join(self.game, "data/lang/GERMAN.txt")), b"new text")
         self.assertTrue(os.access(os.path.join(self.game, "NFSHP2/ZZDATA.BIN"), os.W_OK))
         self.assertEqual(self.leftovers(), [])
 
     def test_over_an_old_install_keeps_what_is_not_the_games(self):
         self.old_install()
-        code, out = self.run_py("mac/copy_disc.py", self.disc(), self.game, self.port)
+        code, out = self.run_py("mac/copy_disc.py", self.disc(), self.game)
         self.assertEqual(code, 0, out)
         self.assertEqual(read(os.path.join(self.game, "NFSHP2/ZZDATA.BIN")), b"new zz")
         self.assertEqual(read(os.path.join(self.game, "mine.txt")), b"mine")
@@ -126,7 +123,7 @@ class Copy(Base):
 
     def test_a_bad_disc_leaves_the_old_files(self):
         self.old_install()
-        code, out = self.run_py("mac/copy_disc.py", self.disc(dict(DISC, **{"SLUS_203.62": b"other"})), self.game, self.port)
+        code, out = self.run_py("mac/copy_disc.py", self.disc(dict(DISC, **{"SLUS_203.62": b"other"})), self.game)
         self.assertEqual(code, 1)
         self.assertEqual(sum(l.startswith("ERROR ") for l in out.splitlines()), 1)
         self.assertEqual(read(os.path.join(self.game, "NFSHP2/ZZDATA.BIN")), b"old zz")
@@ -151,12 +148,6 @@ class Copy(Base):
                 code, out = self.run_py("mac/copy_disc.py", "--check", self.game)
                 self.assertEqual(code, 1)
                 self.assertIn(os.path.basename(name), out)
-
-    def test_port_files_alone(self):
-        self.old_install()
-        self.assertEqual(self.run_py("mac/copy_disc.py", "--port-files", self.game, self.port)[0], 0)
-        self.assertEqual(read(os.path.join(self.game, "data/lang/GERMAN.txt")), b"new text")
-        self.assertEqual(read(os.path.join(self.game, "NFSHP2/ZZDATA.BIN")), b"old zz")
 
 
 class Steps(Base):
@@ -200,7 +191,6 @@ printf '#!/bin/bash\\n' > "$5"; chmod +x "$5"
         self.assertEqual(code, 0, out)
         self.assertNotIn("CREATED " + self.game, out)
         self.assertEqual(read(os.path.join(self.game, "NFSHP2/ZZDATA.BIN")), b"old zz")
-        self.assertEqual(read(os.path.join(self.game, "data/lang/GERMAN.txt")), b"new text")
         self.assertFalse(os.path.exists(os.path.join(self.app, "Contents/MacOS/old")))
 
     def test_reinstall_without_the_disc_uses_the_installed_files(self):

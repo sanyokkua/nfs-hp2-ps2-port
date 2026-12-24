@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The console's libraries as the game calls them: the I/O processor's side, the disc, files, the pads. (The memory card: memory_card.cpp.)
 #include "library.h"
+#include "pads.h"
 
 #include <ctime>
 #include <map>
@@ -191,10 +192,6 @@ void HLE_sceLseek(Ctx &c)                       // (file, offset, from the start
 
 // ---- the pads: two DualShock 2, always there (the keyboard plays for a missing one) ---------------------------------------------
 
-u16 window_pad(u8 sticks[4], u8 pressure[12]);  // buttons, 0: down
-u16 window_pad2(u8 sticks[4], u8 pressure[12]);
-void window_rumble_port(int port, int small, int large);
-
 constexpr int READY = 6, DIGITAL = 4, ANALOG = 7;
 
 ANSWERS(scePadInit, 1)
@@ -222,17 +219,17 @@ void HLE_scePadRead(Ctx &c)                     // (port, slot, to)
     if (port > 1) return answer(c, 0);
     struct {
         u8 status = 0, kind = ANALOG << 4 | 9;
-        u16 buttons = 0xFFFF;
-        u8 sticks[4], pressures[12], none[12] = {};
+        PadReport report;
+        u8 none[12] = {};
     } pad;
     static_assert(sizeof pad == 32);
-    pad.buttons = (port ? window_pad2 : window_pad)(pad.sticks, pad.pressures);
+    pad.report = pad_report((int)port);
     copy_to_guest(argument(c, 2), &pad, sizeof pad);
     answer(c, sizeof pad);
 }
 
 void HLE_scePadSetActDirect(Ctx &c)             // (port, slot, {small, large, ...})
 {
-    if (argument(c, 0) < 2) window_rumble_port((int)argument(c, 0), LB(argument(c, 2)), LB(argument(c, 2) + 1));
+    if (argument(c, 0) < 2) pad_motors((int)argument(c, 0), LB(argument(c, 2)) != 0, LB(argument(c, 2) + 1));
     answer(c, 1);
 }

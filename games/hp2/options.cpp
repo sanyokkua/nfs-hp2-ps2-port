@@ -15,14 +15,13 @@
 #include <vector>
 
 #include "frame.h"
-#include "hw.h"
 #include "settings.h"
 #include "texts.h"
 #include "game.h"
 #include "menus.h"
 #include "overlay_options.h"
 #include "overlay.h"
-#include "host_mac.h"
+#include "window.h"
 #include "key_sync.h"
 
 extern FILE *g_hle_log;
@@ -76,14 +75,14 @@ int gpu_limit(int what)     // the most the graphics card has: 0 multisampling, 
 // ---- Graphics: the display -----------------------------------------------------------------------
 const char *const k_window[] = {"Windowed", "Fullscreen"};
 int get_window() { return settings.fullscreen ? 1 : 0; }
-void set_window(int c) { window_set_fullscreen(c != 0); }     // the host follows settings.fullscreen
+void set_window(int c) { settings.fullscreen = c != 0, save(); }     // the window follows it
 
 // Aspect Ratio (settings.aspect, race_aspect): the race's picture. A shape other than the screen's gets black bars; the menus stay 4:3.
 const char *const k_aspect[] = {"4:3 (PS2)", "Screen", "16:10", "16:9", "21:9"};
 int get_aspect() { return std::min(std::max(settings.aspect, 0), 4); }
 
 // Resolution (fs_w, fs_h): in fullscreen, the size the picture is drawn at before it is scaled to the screen. The renderer takes the
-// smaller of it and the screen (native_vk.cpp, lines_now), so only sizes that fit the screen are offered, and only those of the
+// smaller of it and the screen (picture.mm, follow_window), so only sizes that fit the screen are offered, and only those of the
 // chosen shape. 0, 0 is the screen's own size: the sharpest without Render Scale, which is what draws above the screen's size.
 struct Size { int w, h; };
 const Size k43[] = {{800, 600}, {960, 720}, {1024, 768}, {1280, 960}, {1440, 1080}, {1600, 1200}, {1920, 1440}, {2048, 1536}, {2880, 2160}};
@@ -103,8 +102,8 @@ std::vector<OverlayRow> g_table;
 
 void display_size(int &w, int &h)
 {
-    host_display_pixels(w, h);
-    if (w <= 0 || h <= 0) host_view_pixels(w, h);
+    screen_pixels(w, h);
+    if (w <= 0 || h <= 0) window_pixels(w, h);
 }
 
 // The sizes for the shape chosen now, smallest first, then the screen's own. Render thread (the menu's), as get and set.
@@ -169,7 +168,7 @@ std::string g_scale_see;
 void scale_where_refresh()
 {
     int w = 0, h = 0;
-    host_view_pixels(w, h);
+    window_pixels(w, h);
     if (w <= 0 || h <= 0 || g_scale_row < 0) return;
     const int screen_h = h;
     if (settings.fullscreen && settings.full_w > 0 && settings.full_h > 0) w = std::min(w, settings.full_w), h = std::min(h, settings.full_h);

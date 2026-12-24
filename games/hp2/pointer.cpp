@@ -4,7 +4,7 @@
 #include <atomic>
 #include <cmath>
 
-#include "hw.h"
+#include "controls.h"
 #include "menu_objects.h"
 #include "menus.h"
 #include "settings.h"
@@ -12,9 +12,6 @@
 using namespace game;
 using menu::Object;
 using menu::Screen;
-
-bool window_mouse(float &x, float &y, bool &left);      // in the game's 512 x 448; false: not over the picture
-int window_wheel();
 
 static std::atomic<int> held;                           // a bit for each Button
 static int frames_left;                                 // two frames down, two up: the game acts on the change
@@ -32,7 +29,7 @@ struct Mouse {
     {
         const bool was_down = down;
         float new_x = x, new_y = y;
-        over = window_mouse(new_x, new_y, down);
+        over = mouse_on_picture(new_x, new_y, down);
         clicked = down && !was_down;
         moved = over && (new_x != x || new_y != y);
         if (over) x = new_x, y = new_y;
@@ -158,7 +155,7 @@ void menu_rows()
         }
     }
     if (frames_left) return;
-    if (const int wheel = window_wheel()) {
+    if (const int wheel = wheel_notch()) {
         walk.forget();
         press(wheel > 0 ? BUTTON_UP : BUTTON_DOWN);
     } else if (walk.item) {

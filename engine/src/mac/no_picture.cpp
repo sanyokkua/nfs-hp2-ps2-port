@@ -8,7 +8,8 @@
 #include <cstring>
 
 #include "frame.h"
-#include "host_input.h"
+#include "window.h"
+#include <unistd.h>
 #include "sound_out.h"
 
 namespace {
@@ -105,4 +106,5 @@ bool picture_limits(int &aa, int &aniso) { aa = 0, aniso = 16; return true; }
 bool picture_depth(const draw::DepthRect &, uint32_t *) { return false; }
 void picture_note_saved() {}
 bool sound_device_open(SoundFill) { return false; }
-void host_input_publish() {}
+void window_pixels(int &w, int &h) { w = 1280, h = 720; }
+void window_quit() { _exit(0); }

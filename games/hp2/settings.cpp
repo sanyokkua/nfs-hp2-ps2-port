@@ -11,7 +11,7 @@
 #include <unistd.h>
 #include <vector>
 
-#include "hw.h"
+#include "window.h"
 
 constexpr int TAB = 0x09, SPACE = 0x20, LEFT = 0x25, UP = 0x26, RIGHT = 0x27, DOWN = 0x28, LEFT_SHIFT = 0xA0, LEFT_CONTROL = 0xA2;
 //                             up   down left  right  cross square circle triangle L1   R1     L2   R2   R3            start select freeze zoom
@@ -253,7 +253,7 @@ int race_aspect()
     static const int FIXED[] = {0, 0, 16000, 17778, 23704};
     if (settings.aspect != 1) return FIXED[settings.aspect];
     int w = 0, h = 0;
-    window_view_size(w, h);
+    window_pixels(w, h);
     if (w <= 0 || h <= 0) return 17778;
     const double shape = (double)w / h;
     return shape < 1.58 ? 0 : (int)(std::min(shape, 4.0) * 10000 + 0.5);       // 16:10 and wider; narrower screens have 4:3
