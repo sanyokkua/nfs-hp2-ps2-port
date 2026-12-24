@@ -1,25 +1,11 @@
-// Hardware behind the EE: what the game still sees of the DMAC, VIF1 and the GS, from io_read/io_write.
+// The program's window, as the runtime sees it.
 #pragma once
 #include <string>
-#include "ps2.h"
+#include "hardware.h"
 
 #include <atomic>
 #include <mutex>
 #include <vector>
-
-// DMAC (dma.cpp)
-bool dma_io_read(u32 addr, u64 &value);
-bool dma_io_write(u32 addr, u64 value);
-
-// VIF1 (vif.cpp): the VIFcodes of a transfer, for the interrupts and MARK the game waits on
-void vif1_scan(const u32 *words, u32 count);
-bool vif_io_read(u32 addr, u64 &value);
-bool vif_io_write(u32 addr, u64 value);
-
-// the GS's privileged registers (gs_regs.cpp)
-bool gs_io_read(u32 addr, u64 &value);
-bool gs_io_write(u32 addr, u64 value);
-void gs_vblank();
 
 // window (window.cpp)
 void window_start();
@@ -53,10 +39,3 @@ void window_rumble(int small, int large);   // the gamepad's motors: on/off and 
 int window_capture_poll(int &code);     // 0 waiting, 1 key (virtual key), 2 pad button (mask), 3 cancelled
 extern std::atomic<bool> g_pc_ui_dirty; // a setting changed behind the menu's back (Alt+Enter)
 
-// INTC causes raised by the hardware
-enum {
-    INTC_GS = 0,
-    INTC_VBLANK_START = 2,
-    INTC_VBLANK_END = 3,
-    INTC_VIF1 = 5,
-};

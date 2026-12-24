@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "hw.h"
+#include "memory_card.h"
 #include "pcconfig.h"
 #include "pcmenu.h"
 #include "pclang.h"
@@ -120,12 +121,17 @@ static void binding_page(const char *name, const char *title, bool p2 = false)
 // ---- Profiles -----------------------------------------------------------------------------------
 // Each profile is a folder of saves/: its save, its controls. The screen comes up at every start, in front of the game's load of the save, which then loads that
 // profile's. Options' Profiles is the same screen; there another profile takes starting over, as the game's state is the save it started from.
-bool mc_profiles_enabled();
-std::string mc_profile_dir(const std::string &name);
-std::vector<std::string> mc_profiles();
-void mc_profile_use(const std::string &name);
-std::string mc_card_dir();     // the card's folder (HP2_MEMCARD, or the profile's); empty: no card
-bool mc_profile_delete(const std::string &name);
+// A player's folder has one card; HP2_PROFILE=<name> (the tests) plays on a card of its own inside it.
+static bool mc_profiles_enabled() { return false; }
+static std::string mc_card_dir() { return memory_card::folder(); }
+static std::string mc_profile_dir(const std::string &name)
+{
+    static const std::string first = memory_card::folder();
+    return first + "/" + name;
+}
+static std::vector<std::string> mc_profiles() { return {}; }
+static void mc_profile_use(const std::string &name) { memory_card::insert(mc_profile_dir(name), {"BASLUS-20362HP2", "BASLUS-20362HP2", "save.dat"}); }
+static bool mc_profile_delete(const std::string &) { return false; }
 
 static const u32 kMoveBackScreen = 0x170320, kFred = 0x2fc050, kFredName1 = kFred + 0x10d90;
 static const char *const kProfilesPage = "PC Profiles";

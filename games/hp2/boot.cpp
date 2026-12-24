@@ -8,9 +8,11 @@
 #include "disc.h"
 #include "hw.h"
 #include "layouts_patch.h"
+#include "memory_card.h"
 #include "pcconfig.h"
 #include "ps2.h"
 #include "setup_iso.h"
+#include "sound_out.h"
 #include "workers.h"
 
 void F_00100008(Ctx &c);
@@ -49,9 +51,10 @@ int hp2_game_main()                 // the window has the process's first thread
 int main()
 #endif
 {
-    if (!disc_open()) return stop("The game's data was not found. Install the game again from the disc image.");
-    const char *folder = getenv("HP2_DATA");
-    const std::vector<u8> program = read_file(std::string(folder ? folder : ".") + "/data/SLUS_203.62");
+    const char *folder = getenv("HP2_DATA"), *card = getenv("HP2_MEMCARD");
+    if (!folder) folder = ".";
+    if (!disc::open(folder, "NFSHP2")) return stop("The game's data was not found. Install the game again from the disc image.");
+    const std::vector<u8> program = read_file(std::string(folder) + "/data/SLUS_203.62");
     if (program.empty() || !known_program(program) || ps2_load_elf(program.data(), program.size()) != 0x100008)
         return stop("The game's program is missing or is not one this port knows. Install the game again from the disc image.");
     // eight gamepad layouts instead of four, the new ones with the throttle and the brake on the triggers (layouts_patch.h)
@@ -60,6 +63,8 @@ int main()
 #ifndef HP2_HOST_MAIN
     pc_config_init();
 #endif
+    memory_card::insert(card ? card : "saves", {"BASLUS-20362HP2", "BASLUS-20362HP2", "save.dat"});
+    sound_start(g_cfg.volume);
     if (!getenv("HP2_NOWINDOW")) window_start();
     thread_start("game", ThreadIs::on_time, true);
     std::thread([] {

@@ -671,13 +671,13 @@ static u32 guest_alloc(Ctx &c, u32 size)
 // Every frame of every movie on the disc, on the DCTImage of the movie now playing. It ends the game.
 static void check_all_movies(Ctx &c, void (*orig)(Ctx &), DCTImage &d)
 {
-    DiscFile zdir, zzdata;
-    if (!disc_find("\\NFSHP2\\ZDIR.BIN", zdir) || !disc_find("\\NFSHP2\\ZZDATA.BIN", zzdata)) {
+    disc::File zdir, zzdata;
+    if (!disc::find("\\NFSHP2\\ZDIR.BIN", zdir) || !disc::find("\\NFSHP2\\ZZDATA.BIN", zzdata)) {
         fprintf(stderr, "moviecheck: no game data\n");
         std::_Exit(1);
     }
     std::vector<u8> dir(zdir.size);
-    disc_read_file(zdir, 0, zdir.size, dir.data());
+    disc::read(zdir, 0, zdir.size, dir.data());
     const u32 frame_buf = guest_alloc(c, 0x80000), image_buf = guest_alloc(c, 512 * 384 * 4);
     fprintf(stderr, "moviecheck: buffers %08x %08x\n", frame_buf, image_buf);
     if (!frame_buf || !image_buf) std::_Exit(1);
@@ -686,10 +686,10 @@ static void check_all_movies(Ctx &c, void (*orig)(Ctx &), DCTImage &d)
     for (size_t e = 0; e + 12 <= dir.size(); e += 12) {
         const u32 hash = rd32(&dir[e]), lba = rd32(&dir[e + 4]), size = rd32(&dir[e + 8]);
         u8 head[12];
-        disc_read_file(zzdata, lba * 2048, 12, head);
+        disc::read(zzdata, lba * 2048, 12, head);
         if (memcmp(head, "RIFF", 4) || memcmp(head + 8, "AVI ", 4)) continue;
         std::vector<u8> avi(size);
-        disc_read_file(zzdata, lba * 2048, size, avi.data());
+        disc::read(zzdata, lba * 2048, size, avi.data());
         const std::string text((const char *)avi.data(), 4096);
         size_t strf = text.find("strf"), movi = text.find("movi");
         if (strf == std::string::npos || movi == std::string::npos) continue;

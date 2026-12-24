@@ -163,7 +163,7 @@ static inline float sqrt(float a)
     const uint32_t i = x & 0xFFFFFF;                                // the mantissa and whether the exponent is odd
     if (__builtin_expect(g_last_unit_tables.load(std::memory_order_acquire) && x < EXPONENT, 1))
         return number(bits(std::sqrt(number(x))) + (g_root_up[i >> 3] >> (i & 7) & 1));
-    return number(((x >> 23) + 127 >> 1) << 23 | (root_digits((x & MANTISSA) | 0x800000, !(x & 0x800000)) & MANTISSA));
+    return number((((x >> 23) + 127) >> 1) << 23 | (root_digits((x & MANTISSA) | 0x800000, !(x & 0x800000)) & MANTISSA));
 }
 static inline float rsqrt(float a, float b) { return div(a, sqrt(b)); }
 

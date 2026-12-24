@@ -88,13 +88,13 @@ THREE = {"add": "{s} + {t}", "addu": "{s} + {t}", "sub": "{s} - {t}", "subu": "{
          "sllv": "{t} << ({s} & 31)", "srlv": "{t} >> ({s} & 31)", "srav": "(u32)((s32){t} >> ({s} & 31))", "mfhi": "c.hi", "mflo": "c.lo"}
 IMMEDIATE = {"addi": "{s} + {k}", "addiu": "{s} + {k}", "slti": "(s32){s} < (s32){k}", "sltiu": "{s} < {k}", "andi": "{s} & {u}",
              "ori": "{s} | {u}", "xori": "{s} ^ {u}", "lui": "{u} << 16",
-             "lb": "(u32)(s8)iop_lb({m})", "lh": "(u32)(s16)iop_lh({m})", "lw": "iop_lw({m})", "lbu": "iop_lb({m})", "lhu": "iop_lh({m})"}
-EFFECT = {"sb": "iop_sb({m}, (u8){t});", "sh": "iop_sh({m}, (u16){t});", "sw": "iop_sw({m}, {t});",
-          "swl": "iop_gen_swl({m}, {t});", "swr": "iop_gen_swr({m}, {t});", "mthi": "c.hi = {s};", "mtlo": "c.lo = {s};",
+             "lb": "(u32)(s8)lb({m})", "lh": "(u32)(s16)lh({m})", "lw": "lw({m})", "lbu": "lb({m})", "lhu": "lh({m})"}
+EFFECT = {"sb": "sb({m}, (u8){t});", "sh": "sh({m}, (u16){t});", "sw": "sw({m}, {t});",
+          "swl": "swl({m}, {t});", "swr": "swr({m}, {t});", "mthi": "c.hi = {s};", "mtlo": "c.lo = {s};",
           "mult": "{{ const s64 p = (s64)(s32){s} * (s32){t}; c.lo = (u32)p; c.hi = (u32)(p >> 32); }}",
           "multu": "{{ const u64 p = (u64){s} * {t}; c.lo = (u32)p; c.hi = (u32)(p >> 32); }}",
-          "div": "iop_gen_div(c, {s}, {t});", "divu": "iop_gen_divu(c, {s}, {t});",
-          "syscall": "iop_gen_syscall({pc:#x});", "break": "iop_gen_break({pc:#x}); return {after:#x};", "mtc0": "", "nop": ""}
+          "div": "divide(c, (s32){s}, (s32){t});", "divu": "divide(c, {s}, {t});",
+          "mtc0": "", "nop": ""}
 TEST = {"beq": "{s} == {t}", "bne": "{s} != {t}", "blez": "(s32){s} <= 0", "bgtz": "(s32){s} > 0",
         "bltz": "(s32){s} < 0", "bgez": "(s32){s} >= 0", "bltzal": "(s32){s} < 0", "bgezal": "(s32){s} >= 0"}
 JUMP = ("j", "jal", "jr", "jalr")
@@ -103,12 +103,12 @@ JUMP = ("j", "jal", "jr", "jalr")
 def plain(word, pc):
     """the C++ of an instruction that is no jump; None if there is no such instruction on this processor"""
     i = decode(word)
-    words = dict(s=f"r[{i.rs}]", t=f"r[{i.rt}]", sa=i.sa, k=f"{i.simm & 0xFFFFFFFF:#x}u", u=f"{i.uimm:#x}u", pc=pc, after=pc + 4,
+    words = dict(s=f"r[{i.rs}]", t=f"r[{i.rt}]", sa=i.sa, k=f"{i.simm & 0xFFFFFFFF:#x}u", u=f"{i.uimm:#x}u", pc=pc,
                  m=f"r[{i.rs}] + {i.simm & 0xFFFFFFFF:#x}u")
     if i.name in EFFECT:
         return EFFECT[i.name].format(**words)
     if i.name in ("lwl", "lwr"):
-        return f"iop_gen_{i.name}(r[{i.rt}], {words['m']});" if i.rt else ""
+        return f"r[{i.rt}] = {i.name}(r[{i.rt}], {words['m']});" if i.rt else ""
     if i.name == "mfc0":
         return f"r[{i.rt}] = 0;" if i.rt else ""
     if i.name in THREE:
@@ -124,7 +124,7 @@ def jump(module, a, count, first, last):
     pc, i = PLACE + a, decode(module.word(a))
     slot = None if a + 4 in module.stubs else plain(module.word(a + 4), pc + 4)
     if slot is None:
-        return f"return iop_gen_bad({pc:#x}, {module.word(a):#x}u);"
+        return f"return no_code({pc:#x}, {module.word(a):#x}u);"
     text = []
     if i.name in ("jr", "jalr"):
         text.append(f"const u32 to = r[{i.rs}];")
@@ -151,22 +151,22 @@ def jump(module, a, count, first, last):
 def page(module, number):
     first = PLACE + number * PAGE
     last = min(first + PAGE, PLACE + module.code)
-    out = [f"u32 iop_gen_chunk_{number}(IopRegs &c, u32 pc, int &budget)", "{", "    u32 *const r = c.r;", "    switch (pc) {"]
+    out = [f"u32 code_page_{number}(Registers &c, u32 pc, int &budget)", "{", "    u32 *const r = c.r;", "    switch (pc) {"]
     count = 0
     for pc in range(first, last, 4):
         a, count = pc - PLACE, count + 1
         word = module.word(a)
         i = decode(word)
         if a in module.stubs or word >> 26 == KERNEL_CALL:
-            text, count = f"return iop_hle_call(c, {pc:#x});", 0
+            text, count = f"return kernel_call(c, {pc:#x});", 0
         elif i.name in TEST or i.name in JUMP:
             text, count = jump(module, a, count + 1, first, last), 0
         else:
             text = plain(word, pc)
             if text is None:
-                text, count = f"return iop_gen_bad({pc:#x}, {word:#x}u);", 0
+                text, count = f"return no_code({pc:#x}, {word:#x}u);", 0
         out.append(f"    case {pc:#x}: L{pc:x}: {text or ';'}")
-    return out + ["        break;", "    default:", "        return iop_gen_bad(pc, 0);", "    }", f"    return {last:#x};", "}", ""]
+    return out + ["        break;", "    default:", "        return no_code(pc, 0);", "    }", f"    return {last:#x};", "}", ""]
 
 
 def main():
@@ -178,17 +178,18 @@ def main():
     module = Module(args.irx)
     pages = (module.code + PAGE - 1) // PAGE
     for k in range(0, pages, PAGES_IN_FILE):
-        text = ['#include "iop_gen.h"', ""]
+        text = ['#include "iop.h"', "", "namespace iop {"]
         for number in range(k, min(k + PAGES_IN_FILE, pages)):
             text += page(module, number)
+        text += ["}", ""]
         with open(os.path.join(args.out, f"iop_stream_{k // PAGES_IN_FILE:02d}.cpp"), "w") as f:
             f.write("\n".join(text))
-    names = [f"iop_gen_chunk_{n}" for n in range(pages)]
-    with open(os.path.join(args.out, "iop_gen_table.h"), "w") as f:
-        f.write(f"static const u32 kIopGenBase = {PLACE:#x}, kIopGenTextSize = {module.code:#x}, kIopGenTextHash = {module.hash():#x};\n"
-                f"static const int kIopGenChunkShift = {PAGE.bit_length() - 1};\n"
-                + "".join(f"u32 {n}(IopRegs &c, u32 pc, int &budget);\n" for n in names)
-                + f"static u32 (*const kIopGenChunks[])(IopRegs &, u32, int &) = {{{', '.join(names)}}};\n")
+    names = [f"code_page_{n}" for n in range(pages)]
+    with open(os.path.join(args.out, "iop_pages.h"), "w") as f:
+        f.write("#pragma once\n#include \"iop.h\"\n\nnamespace iop {\n"
+                f"constexpr u32 CODE_START = {PLACE:#x}, CODE_SIZE = {module.code:#x}, CODE_SUM = {module.hash():#x}, PAGE_SIZE = {PAGE:#x};\n"
+                + "".join(f"u32 {n}(Registers &c, u32 pc, int &budget);\n" for n in names)
+                + f"constexpr u32 (*code_pages[])(Registers &, u32, int &) = {{{', '.join(names)}}};\n}}\n")
     print(f"{module.code // 4} words in {pages} pages, {len(module.stubs)} calls to the kernel")
 
 

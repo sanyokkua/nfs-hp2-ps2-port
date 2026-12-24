@@ -8,3 +8,6 @@ void native_vk_gpus(std::vector<std::string> &names, std::string &now)
     names.clear();
     now = "none (headless)";
 }
+
+#include "sound_out.h"
+bool sound_device_open(SoundFill) { return false; }

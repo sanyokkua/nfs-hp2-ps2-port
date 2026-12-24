@@ -48,7 +48,7 @@ target_compile_options(hp2_gen PRIVATE ${HP2_FLAGS})
 target_include_directories(hp2_gen PRIVATE ${HP2_INCLUDES})
 
 # ---- hp2_headless: no picture, sound pulled in real time and thrown away (tools/demo_check.sh) ----
-add_executable(hp2_headless ${RT_COMMON} ${MAC}/web/native_null.cpp ${MAC}/web/audio_null.cpp
+add_executable(hp2_headless ${RT_COMMON} ${MAC}/web/native_null.cpp
                ${MAC}/web/host_native.cpp ${MAC}/headless_stubs.cpp $<TARGET_OBJECTS:hp2_gen>)
 target_compile_options(hp2_headless PRIVATE ${HP2_FLAGS})
 target_include_directories(hp2_headless PRIVATE ${HP2_INCLUDES})
@@ -59,6 +59,13 @@ add_executable(ee_test ${REPO}/engine/ps2/tests/ee_test.cpp ${REPO}/engine/ps2/e
 target_compile_options(ee_test PRIVATE -O2 -ffp-contract=off -frounding-math)
 target_include_directories(ee_test PRIVATE ${REPO}/engine/ps2 ${REPO}/games/hp2)
 add_test(NAME ee COMMAND ee_test)
+add_executable(library_test ${REPO}/engine/ps2/tests/library_test.cpp)
+foreach(f ee_core ee_float workers hardware library memory_card disc spu2)
+    target_sources(library_test PRIVATE ${REPO}/engine/ps2/${f}.cpp)
+endforeach()
+target_compile_options(library_test PRIVATE -O2 -ffp-contract=off -frounding-math)
+target_include_directories(library_test PRIVATE ${REPO}/engine/ps2)
+add_test(NAME library COMMAND library_test)
 option(HP2_DEMO_TESTS "replay the game's 5 attract demos (needs game/extracted; minutes)" OFF)
 if(HP2_DEMO_TESTS)
     add_test(NAME demo_replays COMMAND ${REPO}/tools/demo_check.sh $<TARGET_FILE:hp2_headless>)

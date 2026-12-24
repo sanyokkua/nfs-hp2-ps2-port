@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-#include "hw.h"
+#include "hardware.h"
 #include "ps2.h"
 #include "workers.h"
 
@@ -63,18 +63,32 @@ u64 load_far(u32 a, int bytes)
 {
     u64 v = 0;
     if (const u8 *p = host_far(a)) memcpy(&v, p, (size_t)bytes);
-    else if (!dma_io_read(a, v) && !vif_io_read(a, v) && !gs_io_read(a, v)) unanswered("load", a, v = 0);
+    else if (!hardware_load(a, v)) unanswered("load", a, v = 0);
     return v;
 }
 void store_far(u32 a, u64 v, int bytes)
 {
     if (u8 *p = host_far(a)) memcpy(p, &v, (size_t)bytes);
-    else if (!dma_io_write(a, v) && !vif_io_write(a, v) && !gs_io_write(a, v)) unanswered("store", a, v);
+    else if (!hardware_store(a, v)) unanswered("store", a, v);
 }
 void store_far_quad(u32 a, u128 v)
 {
-    if (a == 0x10005000) vif1_scan((const u32 *)&v, 4);         // VIF1's queue
-    else if (a != 0x10006000) unanswered("store", a, (u64)v);   // the GIF's queue: what goes there is drawn from the game's lists
+    if (!hardware_store_quad(a, v)) unanswered("store", a, (u64)v);
+}
+
+void copy_to_guest(u32 to, const void *from, u32 size)
+{
+    for (u32 done = 0, part; done < size; done += part) {       // the places of a page lie together
+        part = std::min(size - done, 4096 - ((to + done) & 4095));
+        if (u8 *p = host(to + done)) memcpy(p, (const u8 *)from + done, part);
+    }
+}
+void copy_from_guest(void *to, u32 from, u32 size)
+{
+    for (u32 done = 0, part; done < size; done += part) {
+        part = std::min(size - done, 4096 - ((from + done) & 4095));
+        if (const u8 *p = host(from + done)) memcpy((u8 *)to + done, p, part);
+    }
 }
 
 // ---- functions
@@ -193,7 +207,7 @@ void ps2_start_vblank()
         const auto period = asked ? std::chrono::nanoseconds(atoll(asked) * 1000) : std::chrono::nanoseconds(16683350);     // 1001/60000 s
         for (auto next = Clock::now() + period;; next += period) {
             std::this_thread::sleep_until(next);
-            gs_vblank();
+            hardware_vblank();
             raise(1u << INTC_VBLANK_START | 1u << INTC_VBLANK_END);
         }
     }).detach();
@@ -240,7 +254,11 @@ void ps2_syscall(Ctx &c, u32 pc)
     case 0x79: break;
     case 0x7A: result = a0 == 4 ? 0x70000 : 0; break;           // the I/O processor is up
     case 0x7C: result = ~0u; break;                             // no debugger
-    default: fprintf(g_hle_log, "ee: system call %d at %08x (%08x %08x %08x) is not known\n", number, pc, a0, a1, a2);
+    default:                                                    // interrupts, threads and semaphores the libraries set up and never need
+        if (static u64 told[2]; !(told[number >> 6 & 1] >> (number & 63) & 1)) {
+            told[number >> 6 & 1] |= 1ull << (number & 63);
+            fprintf(g_hle_log, "ee: system call %02x at %08x is not known\n", number, pc);
+        }
     }
     c.r[2].d[0] = sx32(result);
 }

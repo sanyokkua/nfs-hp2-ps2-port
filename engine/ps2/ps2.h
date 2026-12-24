@@ -87,6 +87,10 @@ static inline void SQ(u32 a, u128 v)
     else store_far_quad(a & ~15u, v);
 }
 
+// a piece of the game's memory at once, wherever it lies
+void copy_to_guest(u32 to, const void *from, u32 size);
+void copy_from_guest(void *to, u32 from, u32 size);
+
 // The port's buffers behind the 32 MB: port_memory makes the bytes from `from` on usable for the game's DMA as well; false when there is
 // no room for them.
 const u32 EXT_BASE = MAIN_SIZE, EXT_MAX = BLOCK_SIZE - MAIN_SIZE;

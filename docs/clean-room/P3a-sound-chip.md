@@ -32,3 +32,6 @@ libsd header for the numbers of the entries.
 - PORT ENVX is 1 right at the key-on: the driver takes 0 for a voice that has ended, and the host asks for samples up to 10 ms later.
 - PORT Not there: the chip's interrupt address, and sound fed as plain samples (this game uses neither).
 - FREE Everything about how it is written. Check: the same register trace of a race gives the same samples as the version before.
+
+## Result, 2026-12-24
+Two races' register traces and 60,000 made-up register writes, played by the version before and by ours: 17.7 million samples and 2.4 million register values, none differs.
