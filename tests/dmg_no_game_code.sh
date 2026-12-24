@@ -5,6 +5,7 @@
 #   - any file with the SHA-1 of a file on the disc (game/extracted, when it is there)
 #   - two or more of 64 64-byte windows of the program's .text in one file
 #   - this Mac's home folder path (the builder's)
+#   - a kit without a part that the installer needs
 # Adapted from NFSU2Deadware's tests/dmg_no_game_code.sh (MIT).   tests/dmg_no_game_code.sh <dmg>
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,6 +17,12 @@ bad() { echo "FAIL: $1"; fail=1; }
 while IFS= read -r f; do bad "a game file by name: ${f#$MNT/}"; done < <(find "$MNT" \( -iname 'SLUS_*' -o -iname ZZDATA.BIN -o -iname ZDIR.BIN \
   -o -iname '*.IRX' -o -iname '*.IMG' -o -iname SYSTEM.CNF -o -iname '*.iso' -o -name 'code_*.cpp' -o -name functable.cpp -o -name funcs.h \
   -o -name 'iop_stream_*.cpp' -o -name '*.o' -o -name hp2 \) -not -path '*/Applications/*')
+K="$MNT/NFS Hot Pursuit 2 Installer.app/Contents/Resources/kit"
+for p in bin/probe bin/install_steps.sh mac/build_game.sh mac/copy_disc.py mac/hp2_disc.py mac/assemble_app.sh games/hp2/game.json VERSION hp2.icns \
+         libs/libSDL3.0.dylib libs/libMoltenVK.dylib build/engine/src/mac/sources.txt build/engine/tools/recomp/gen.py build/overlay/overlay.h \
+         build/games/hp2/options.cpp build/include/SDL3/SDL.h build/VERSION SOURCE.txt; do
+  [ -s "$K/$p" ] || bad "the kit lacks $p"
+done
 GAME="$ROOT/game/extracted"
 python3 -I - "$MNT" "$GAME" <<'PY' || fail=1
 import hashlib, os, struct, sys
@@ -49,7 +56,7 @@ if os.path.isdir(game):
         if hits >= 2:
             print('FAIL: %d windows of the program\'s code in %s' % (hits, p[len(mnt):])); bad = 1
 else:
-    print('note: no game/extracted here: the SHA-1 and code-window checks were skipped')
+    print('FAIL: no game/extracted here: the SHA-1 and code-window checks cannot run'); bad = 1
 home = os.path.expanduser('~').encode()
 for p in files(mnt):
     if home in open(p, 'rb').read():

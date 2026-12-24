@@ -1,77 +1,84 @@
 #!/bin/bash
-# Builds the game's binary on the player's Mac from their own disc (the installer carries no generated game code; Apple's Command
-# Line Tools only, no Homebrew, no cmake):
-#   mac/build_game.sh <kit> <game dir> <frameworks dir> <work dir> <out binary> [progress file]
-# kit (tools/make_dmg.sh): engine/ (the runtime's and the host's sources, the generator), shaders/ (*.spv.h), include/ (SDL3,
-# Vulkan headers). game dir: data/SLUS_203.62 and NFSHP2/ (mac/import_disc.py). frameworks: libSDL3.0.dylib (+ libMoltenVK.dylib).
-# Steps: the program and the sound driver to C++ (CLT python3: the same C++ as a newer Python's), compile on the performance cores,
-# link. Progress lines "N text" (N = 5..95) go to the progress file; objects newer than their source are kept (a re-run resumes).
-# HP2_BUILD_JOBS=<n> sets the compile jobs. Same interface as the NFS Underground ports' mac/build_game.sh.
+# NFS Hot Pursuit 2. GPL-3.0-or-later.
+# Builds the game's binary on the player's Mac from their own disc's files (Apple's Command Line Tools only):
+#   build_game.sh translate <kit> <game folder> <work>          the program and the sound driver to C++ (CLT python3)
+#   build_game.sh compile   <kit> <libs> <work> <out binary>    compile on the performance cores, link
+# kit (tools/make_dmg.sh): build/ has the repository's sources in their places (engine/, overlay/, games/hp2/, VERSION), shaders/
+# (*.spv.h) and include/ (SDL3, Vulkan). Output: `PROGRESS <0-100> <text>` lines, on failure one `ERROR <message>` line and exit 1.
+# Objects newer than their source are kept (a run again goes on). HP2_BUILD_JOBS=<n> sets the jobs.
 set -euo pipefail
-KIT="$1" GAME="$2" FW="$3" WORK="$4" OUT="$5" PROGRESS="${6:-/dev/null}"
-say() { echo "$1 $2" >> "$PROGRESS"; echo "build_game: [$1%] $2" >&2; }
-die() { echo "build_game: ERROR $1" >&2; exit 1; }
-CXX="$(xcrun -f clang++)" || die "no clang++ (Command Line Tools)"
-SDK="$(xcrun --sdk macosx --show-sdk-path)"
-JOBS="${HP2_BUILD_JOBS:-$(/usr/sbin/sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || /usr/sbin/sysctl -n hw.ncpu)}"
-[ -f "$GAME/data/SLUS_203.62" ] || die "no data/SLUS_203.62 in $GAME"
-mkdir -p "$WORK" "$(dirname "$OUT")"
+die() { echo "ERROR $1"; exit 1; }
+usage() { sed -n '3,6p' "$0" >&2; exit 2; }
+[ $# -ge 4 ] || usage
+MODE="$1" KIT="$2"
 
-# 1. the generated code (gen.py writes beside itself: a copy of the kit's engine/)
-SRC="$WORK/engine" GEN="$WORK/engine/work/recomp/gen" OBJ="$WORK/obj"
-if [ ! -f "$GEN/.done" ]; then
-  say 5 "Translating the game's program to C++"
-  rm -rf "$SRC" && cp -R "$KIT/engine" "$SRC"
-  /usr/bin/python3 -I "$SRC/tools/recomp/gen.py" --elf "$GAME/data/SLUS_203.62" || die "translating the game's program failed"
-  /usr/bin/python3 -I "$SRC/tools/recomp/gen_iop.py" --irx "$GAME/NFSHP2/IRX253/STREAM.IRX" || die "translating the sound driver failed"
-  touch "$GEN/.done"
-fi
-SHADERS="$KIT/shaders" INC="$KIT/include"
-FLAGS=(-isysroot "$SDK" -std=c++17 -arch arm64 -mmacosx-version-min=15.0 -w -fno-strict-aliasing -ffp-contract=off
-       -include "$SRC/src/mac/web/compat_posix.h" -DHP2_HOST_MAIN -DIMGUI_IMPL_VULKAN_NO_PROTOTYPES
-       -I"$SRC/src/mac" -I"$SRC/src/mac/web" -I"$SRC/recomp/runtime" -I"$GEN" -I"$SHADERS" -I"$INC"
-       -I"$SRC/src/overlay" -I"$SRC/third_party/imgui" -I"$SRC/third_party/imgui/backends" -I"$OBJ/generated")
-mkdir -p "$OBJ/generated"
-# the settings menu's font, compiled in: the .ttf's bytes as "0x.., " text (engine/CMakeLists.txt makes the same file)
-/usr/bin/xxd -i < "$SRC/third_party/fonts/Roboto-Medium.ttf" > "$OBJ/generated/overlay_font.inc" || die "no font for the settings menu"
-
-# the jobs: "<-O level>\t<extra flag or ->\t<source>" per line (sources may have spaces: the app bundle)
-LIST="$OBJ/jobs.txt"; : > "$LIST"
-for f in "$GEN"/*.cpp; do printf -- '-O1\t-\t%s\n' "$f" >> "$LIST"; done
-grep -v '^#' "$SRC/src/mac/sources.txt" | while read -r f; do
-  [ -n "$f" ] || continue
-  case "$f" in *native_movie.cpp) extra=-fwrapv ;; *) extra=- ;; esac
-  printf -- '-O2\t%s\t%s\n' "$extra" "$SRC/$f" >> "$LIST"
-done
-n=$(wc -l < "$LIST" | tr -d ' ')
-
-say 10 "compiling $n files on $JOBS cores"
-# one object, kept when newer than its source; xargs can't pass an array, so the flags go through a file
-printf '%s\n' "${FLAGS[@]}" > "$OBJ/flags.txt"
-compile_one() {     # one job line
-  local opt extra src o flags=()
-  IFS=$'\t' read -r opt extra src <<< "$1"
-  while IFS= read -r l; do flags+=("$l"); done < "$OBJ/flags.txt"
-  o="$OBJ/$(echo "$src" | sed 's|.*/recomp/runtime/|rt_|; s|.*/src/|src_|; s|.*/third_party/|tp_|; s|.*/gen/|gen_|; s|/|_|g').o"
-  [ "$o" -nt "$src" ] && return 0
-  [ "$extra" = - ] && extra=
-  nice -n 10 "$CXX" "${flags[@]}" $opt $extra -c "$src" -o "$o.part" 2>>"$OBJ/compile.log" && mv "$o.part" "$o"
+translate() {      # <game folder> <work>
+  local game="$1" src="$2/src" gen="$2/src/engine/work/recomp/gen"
+  [ ! -f "$gen/.done" ] || return 0
+  echo "PROGRESS 5 Translating the game's program to C++"
+  rm -rf "$src" && mkdir -p "$2" && cp -R "$KIT/build" "$src"          # gen.py writes beside itself: a copy
+  /usr/bin/python3 -I "$src/engine/tools/recomp/gen.py" --elf "$game/data/SLUS_203.62" >&2 || die "The game's program could not be translated."
+  echo "PROGRESS 80 Translating the sound driver"
+  /usr/bin/python3 -I "$src/engine/tools/recomp/gen_iop.py" --irx "$game/NFSHP2/IRX253/STREAM.IRX" >&2 || die "The sound driver could not be translated."
+  touch "$gen/.done"
 }
-export -f compile_one; export CXX OBJ
-: > "$OBJ/compile.log"
-( tr '\n' '\0' < "$LIST" | xargs -0 -P "$JOBS" -n 1 bash -c 'compile_one "$0"' ) &
-pid=$!
-while kill -0 $pid 2>/dev/null; do
-  done_n=$(find "$OBJ" -maxdepth 1 -name '*.o' | wc -l | tr -d ' ')
-  say $((10 + 80 * done_n / n)) "compiling: $done_n of $n"
-  sleep 3
-done
-wait $pid || { tail -20 "$OBJ/compile.log" >&2; say 100 "ERROR: compiling failed (see $OBJ/compile.log)"; exit 1; }
-[ "$(find "$OBJ" -maxdepth 1 -name '*.o' | wc -l | tr -d ' ')" -ge "$n" ] || { say 100 "ERROR: some files did not compile"; exit 1; }
 
-say 92 "linking"
-"$CXX" -isysroot "$SDK" -arch arm64 -mmacosx-version-min=15.0 -o "$OUT" "$OBJ"/*.o "$FW/libSDL3.0.dylib" \
-  -Wl,-rpath,@executable_path/../Frameworks -Wl,-headerpad_max_install_names 2>"$OBJ/link.log" \
-  || { tail -20 "$OBJ/link.log" >&2; say 100 "ERROR: linking failed (see $OBJ/link.log)"; exit 1; }
-say 95 "built $OUT"
-rm -rf "$SRC"       # the generated code goes; the objects stay for a resumed build until the installer cleans up
+compile_one() {     # one job line: "<-O level>\t<extra flag or ->\t<object>\t<source>" (paths may have spaces)
+  local opt extra o src l flags=()
+  IFS=$'\t' read -r opt extra o src <<< "$1"
+  while IFS= read -r l; do flags+=("$l"); done < "$OBJ/flags.txt"
+  [ "$OBJ/$o" -nt "$src" ] && return 0
+  [ "$extra" = - ] && extra=
+  nice -n 10 "$CXX" "${flags[@]}" $opt $extra -c "$src" -o "$OBJ/$o.part" 2>>"$OBJ/compile.log" && mv "$OBJ/$o.part" "$OBJ/$o"
+}
+
+compile() {        # <libs> <work> <out>
+  local libs="$1" work="$2" out="$3" src="$2/src" jobs n f o extra pid sdk made
+  CXX="$(xcrun -f clang++)" || die "No clang++ was found (Command Line Tools)."
+  sdk="$(xcrun --sdk macosx --show-sdk-path)" || die "No macOS SDK was found (Command Line Tools)."
+  [ -f "$src/engine/work/recomp/gen/.done" ] || die "The game's program has not been translated."
+  OBJ="$work/obj"
+  export OBJ CXX
+  mkdir -p "$OBJ/generated" "$(dirname "$out")"
+  jobs="${HP2_BUILD_JOBS:-$(/usr/sbin/sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || /usr/sbin/sysctl -n hw.ncpu)}"
+  # the settings menu's font, compiled in: the .ttf's bytes as "0x.., " text (overlay/overlay.cmake makes the same file)
+  /usr/bin/xxd -i < "$src/overlay/fonts/Roboto-Medium.ttf" > "$OBJ/generated/overlay_font.inc" || die "The settings menu's font could not be read."
+  # one flag a line, as engine/CMakeLists.txt has them for the hp2 target (tests/test_build_game.py compares)
+  printf '%s\n' -isysroot "$sdk" -std=c++17 -arch arm64 -mmacosx-version-min=15.0 -w -fno-strict-aliasing -ffp-contract=off \
+    -include "$src/engine/src/mac/web/compat_posix.h" -DHP2_HOST_MAIN '-DOVERLAY_PREFIX="HP2"' \
+    "-DOVERLAY_PORT_VERSION=\"$(head -1 "$src/VERSION")\"" -DIMGUI_IMPL_VULKAN_NO_PROTOTYPES \
+    "-I$src/engine/src/mac" "-I$src/engine/src/mac/web" "-I$src/engine/recomp/runtime" "-I$src/engine/work/recomp/gen" \
+    "-I$src/shaders" "-I$src/include" "-I$src/overlay" "-I$src/overlay/third_party/imgui" "-I$src/overlay/third_party/imgui/backends" \
+    "-I$src/games/hp2" "-I$OBJ/generated" > "$OBJ/flags.txt"
+  : > "$OBJ/jobs.txt"; : > "$OBJ/compile.log"
+  for f in "$src"/engine/work/recomp/gen/*.cpp; do printf -- '-O1\t-\tgen_%s.o\t%s\n' "$(basename "$f")" "$f" >> "$OBJ/jobs.txt"; done
+  while IFS= read -r f; do
+    case "$f" in ''|'#'*) continue ;; *native_movie.cpp) extra=-fwrapv ;; *) extra=- ;; esac
+    o="${f//\//_}.o"
+    printf -- '-O2\t%s\t%s\t%s\n' "$extra" "$o" "$src/$f" >> "$OBJ/jobs.txt"
+  done < "$src/engine/src/mac/sources.txt"
+  n=$(wc -l < "$OBJ/jobs.txt" | tr -d ' ')
+  export -f compile_one
+  ( tr '\n' '\0' < "$OBJ/jobs.txt" | xargs -0 -P "$jobs" -n 1 /bin/bash -c 'compile_one "$0"' ) &
+  pid=$!
+  trap 'pkill -TERM -P $pid 2>/dev/null; kill $pid 2>/dev/null; exit 143' TERM INT
+  while kill -0 $pid 2>/dev/null; do
+    made=$(find "$OBJ" -maxdepth 1 -name '*.o' | wc -l | tr -d ' ')
+    echo "PROGRESS $((95 * made / n)) Compiling: $made of $n"
+    sleep 2
+  done
+  wait $pid || { tail -20 "$OBJ/compile.log" >&2; die "Compiling the game failed (the log has the compiler's message)."; }
+  trap - TERM INT
+  echo "PROGRESS 96 Linking"
+  cut -f3 "$OBJ/jobs.txt" | sed "s|^|$(printf '%s' "$OBJ" | sed 's/[&|\\]/\\&/g')/|" > "$OBJ/link.txt"
+  sed -i '' 's/\(.*\)/"\1"/' "$OBJ/link.txt"
+  "$CXX" -isysroot "$sdk" -arch arm64 -mmacosx-version-min=15.0 -o "$out" "@$OBJ/link.txt" "$libs/libSDL3.0.dylib" \
+    -Wl,-rpath,@executable_path/../Frameworks -Wl,-headerpad_max_install_names >&2 || die "Linking the game failed."
+  echo "PROGRESS 100 Built"
+}
+
+case "$MODE" in
+  translate) [ $# -eq 4 ] || usage; translate "$3" "$4" ;;
+  compile) [ $# -eq 5 ] || usage; compile "$3" "$4" "$5" ;;
+  *) usage ;;
+esac
