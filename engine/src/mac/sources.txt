@@ -28,7 +28,9 @@ engine/recomp/runtime/native_mem.cpp
 engine/recomp/runtime/native_movie.cpp
 engine/recomp/runtime/window_host.cpp
 engine/recomp/runtime/pad_host.cpp
-engine/recomp/runtime/native_vk.cpp
+engine/ps2/metal/levels.cpp
+engine/ps2/metal/pipelines.mm
+engine/ps2/metal/picture.mm
 engine/src/mac/host_sdl.cpp
 engine/src/mac/keys.cpp
 engine/src/mac/audio_sdl.cpp
@@ -43,9 +45,9 @@ overlay/core/resolution_scale.cpp
 overlay/input/input_map.cpp
 overlay/input/consoles.cpp
 overlay/sdl/overlay_sdl3.cpp
-overlay/vulkan/overlay_vulkan.cpp
+overlay/metal/overlay_metal.mm
 overlay/third_party/imgui/imgui.cpp
 overlay/third_party/imgui/imgui_draw.cpp
 overlay/third_party/imgui/imgui_tables.cpp
 overlay/third_party/imgui/imgui_widgets.cpp
-overlay/third_party/imgui/backends/imgui_impl_vulkan.cpp
+overlay/third_party/imgui/backends/imgui_impl_metal.mm

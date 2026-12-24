@@ -3,8 +3,8 @@
 # Builds the game's binary on the player's Mac from their own disc's files (Apple's Command Line Tools only):
 #   build_game.sh translate <kit> <game folder> <work>          the program and the sound driver to C++ (CLT python3)
 #   build_game.sh compile   <kit> <libs> <work> <out binary>    compile on the performance cores, link
-# kit (tools/make_dmg.sh): build/ has the repository's sources in their places (engine/, overlay/, games/hp2/, VERSION), shaders/
-# (*.spv.h) and include/ (SDL3, Vulkan). Output: `PROGRESS <0-100> <text>` lines, on failure one `ERROR <message>` line and exit 1.
+# kit (tools/make_dmg.sh): build/ has the repository's sources in their places (engine/, overlay/, games/hp2/, VERSION) and
+# include/ (SDL3). Output: `PROGRESS <0-100> <text>` lines, on failure one `ERROR <message>` line and exit 1.
 # Objects newer than their source are kept (a run again goes on). HP2_BUILD_JOBS=<n> sets the jobs.
 set -euo pipefail
 die() { echo "ERROR $1"; exit 1; }
@@ -46,14 +46,14 @@ compile() {        # <libs> <work> <out>
   # one flag a line, as engine/CMakeLists.txt has them for the hp2 target (tests/test_build_game.py compares)
   printf '%s\n' -isysroot "$sdk" -std=c++17 -arch arm64 -mmacosx-version-min=15.0 -w -fno-strict-aliasing -ffp-contract=off -frounding-math \
     -include "$src/engine/src/mac/web/compat_posix.h" -DHP2_HOST_MAIN '-DOVERLAY_PREFIX="HP2"' \
-    "-DOVERLAY_PORT_VERSION=\"$(head -1 "$src/VERSION")\"" -DIMGUI_IMPL_VULKAN_NO_PROTOTYPES \
-    "-I$src/engine/src/mac" "-I$src/engine/src/mac/web" "-I$src/engine/recomp/runtime" "-I$src/engine/ps2" "-I$src/engine/work/recomp/gen" \
-    "-I$src/shaders" "-I$src/include" "-I$src/overlay" "-I$src/overlay/third_party/imgui" "-I$src/overlay/third_party/imgui/backends" \
+    "-DOVERLAY_PORT_VERSION=\"$(head -1 "$src/VERSION")\"" \
+    "-I$src/engine/src/mac" "-I$src/engine/src/mac/web" "-I$src/engine/recomp/runtime" "-I$src/engine/ps2" "-I$src/engine/ps2/metal" "-I$src/engine/work/recomp/gen" \
+    "-I$src/include" "-I$src/overlay" "-I$src/overlay/third_party/imgui" "-I$src/overlay/third_party/imgui/backends" \
     "-I$src/games/hp2" "-I$OBJ/generated" > "$OBJ/flags.txt"
   : > "$OBJ/jobs.txt"; : > "$OBJ/compile.log"
   for f in "$src"/engine/work/recomp/gen/*.cpp; do printf -- '-O1\t-\tgen_%s.o\t%s\n' "$(basename "$f")" "$f" >> "$OBJ/jobs.txt"; done
   while IFS= read -r f; do
-    case "$f" in ''|'#'*) continue ;; *native_movie.cpp) extra=-fwrapv ;; *) extra=- ;; esac
+    case "$f" in ''|'#'*) continue ;; *native_movie.cpp) extra=-fwrapv ;; *.mm) extra=-fobjc-arc ;; *) extra=- ;; esac
     o="${f//\//_}.o"
     printf -- '-O2\t%s\t%s\t%s\n' "$extra" "$o" "$src/$f" >> "$OBJ/jobs.txt"
   done < "$src/engine/src/mac/sources.txt"
@@ -73,6 +73,7 @@ compile() {        # <libs> <work> <out>
   cut -f3 "$OBJ/jobs.txt" | sed "s|^|$(printf '%s' "$OBJ" | sed 's/[&|\\]/\\&/g')/|" > "$OBJ/link.txt"
   sed -i '' 's/\(.*\)/"\1"/' "$OBJ/link.txt"
   "$CXX" -isysroot "$sdk" -arch arm64 -mmacosx-version-min=15.0 -o "$out" "@$OBJ/link.txt" "$libs/libSDL3.0.dylib" \
+    -framework Metal -framework QuartzCore -framework Foundation -framework CoreGraphics \
     -Wl,-rpath,@executable_path/../Frameworks -Wl,-headerpad_max_install_names >&2 || die "Linking the game failed."
   echo "PROGRESS 100 Built"
 }

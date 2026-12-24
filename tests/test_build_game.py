@@ -35,6 +35,13 @@ class SameBuild(unittest.TestCase):
             self.assertIn("-D" + d, sh)
         self.assertIn("-fwrapv", cmake)
         self.assertIn("native_movie.cpp) extra=-fwrapv", sh)
+        self.assertIn("OBJCXX>:-fobjc-arc", cmake)
+        self.assertIn("*.mm) extra=-fobjc-arc", sh)
+
+    def test_the_frameworks(self):
+        cmake, sh = read("engine/CMakeLists.txt"), read("mac/build_game.sh")
+        named = re.search(r"set\(HP2_FRAMEWORKS (.*)\)", cmake).group(1).replace('"', "")
+        self.assertIn(named, sh)
 
 
 if __name__ == "__main__":

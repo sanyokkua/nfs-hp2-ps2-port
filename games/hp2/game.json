@@ -9,7 +9,7 @@
   "ready": true,
   "not_ready_message": "",
   "program": { "file": "SLUS_203.62", "sha1": "6397d4425d55056678ed5a405cc81542f7d4d2ee", "edition": "SLUS-20362" },
-  "frameworks": ["libSDL3.0.dylib", "libMoltenVK.dylib"],
+  "frameworks": ["libSDL3.0.dylib"],
   "copy": ["SLUS_203.62", "NFSHP2"],
   "data_files": ["*.irx", "*.img", "ZZDATA.BIN", "ZDIR.BIN", "SYSTEM.CNF"],
   "space_needed_mb": 3600

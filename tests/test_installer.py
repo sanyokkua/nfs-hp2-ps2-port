@@ -170,7 +170,7 @@ class Steps(Base):
 printf '#!/bin/bash\\n' > "$5"; chmod +x "$5"
 ''')
         shutil.copy("/bin/echo", os.path.join(self.t, "lib"))
-        for lib in ("libSDL3.0.dylib", "libMoltenVK.dylib"):
+        for lib in ("libSDL3.0.dylib",):
             write(os.path.join(self.kit, "libs", lib), read("/bin/echo"))
         write(os.path.join(self.kit, "hp2.icns"), b"icns")
         self.app = os.path.join(self.t, "Apps", "NFS Hot Pursuit 2.app")
@@ -189,7 +189,7 @@ printf '#!/bin/bash\\n' > "$5"; chmod +x "$5"
         self.assertEqual([l for l in out if l.startswith("DONE")], ["DONE " + s for s in ("clt", "disc", "copy", "translate", "compile", "app", "finish")])
         self.assertEqual([l for l in out if l.startswith("CREATED")][0], "CREATED " + self.game)
         self.assertEqual([l for l in out if l.startswith("CREATED")][-1], "CREATED " + self.app)
-        self.assertEqual(sorted(os.listdir(os.path.join(self.app, "Contents/Frameworks"))), ["libMoltenVK.dylib", "libSDL3.0.dylib"])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.app, "Contents/Frameworks"))), ["libSDL3.0.dylib"])
         self.assertTrue(os.path.isfile(os.path.join(self.app, "Contents/MacOS/hp2")))
         self.assertFalse(os.path.exists(self.env["PORT_WORK"]))
 

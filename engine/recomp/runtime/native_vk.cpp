@@ -97,8 +97,8 @@ static const uint32_t kSmaaWeightFrag[] =
 static const uint32_t kSmaaBlendFrag[] =
 #include "native_smaa_blend.frag.spv.h"
     ;
-#include "smaa/AreaTex.h"
-#include "smaa/SearchTex.h"
+#include "../../ps2/metal/smaa/AreaTex.h"
+#include "../../ps2/metal/smaa/SearchTex.h"
 
 #define NV_INSTANCE(X)                                                                                     \
     X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceQueueFamilyProperties) \

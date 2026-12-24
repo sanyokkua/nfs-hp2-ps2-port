@@ -613,7 +613,7 @@ extern "C" const OverlayControl *overlay_game_controls(int *count) { return key_
 extern "C" const char *const *overlay_game_about(void)
 {
     static const char *const lines[] = {
-        "Free software under the GPL-3.0-or-later, with no warranty. Built on nfshp2-port-win (ZloiKILLER) and nfshp2-web; Vulkan on MoltenVK.",
+        "Free software under the GPL-3.0-or-later, with no warranty. Built on nfshp2-port-win (ZloiKILLER) and nfshp2-web.",
         "The settings are in player/hp2.ini. Not affiliated with Electronic Arts or Sony.",
         nullptr,
     };

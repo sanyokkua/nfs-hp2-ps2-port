@@ -1,6 +1,6 @@
 #!/bin/bash
 # The release build (build/release): the game's code as C++ from game/extracted (once, tools/gen.sh), then hp2 and hp2_headless
-# against build/deps for macOS 15+. Its compiled shaders go into the installer's kit (tools/make_dmg.sh).
+# against build/deps for macOS 15+.
 # Needs: tools/deps.sh, tools/install_disc.sh <your .iso>.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
