@@ -103,7 +103,9 @@ std::vector<OverlayRow> g_table;
 
 void display_size(int &w, int &h)
 {
-    screen_pixels(w, h);
+    // in fullscreen the window's own: beside a notch macOS keeps a strip of the screen
+    if (settings.fullscreen) window_pixels(w, h);
+    else screen_pixels(w, h);
     if (w <= 0 || h <= 0) window_pixels(w, h);
 }
 
