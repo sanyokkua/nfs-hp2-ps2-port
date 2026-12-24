@@ -53,28 +53,31 @@ float soft_share()
 }
 #endif
 
-// The GS's sampling, integers and all: the same bytes as the software GS's sample_level and sample_tex.
-ivec4 texel(int level, ivec2 at, ivec2 size)
+// The GS's sampling, to the integer: the same bytes as the software GS's sample_level and sample_tex. The bytes and the 8-bit weights
+// are whole numbers held in floats, and floor(d * w / 256) is the integers' (d * w) >> 8 exactly (every byte pair and weight was
+// checked): a GPU multiplies floats several times as fast as 32-bit integers, and screens full of smoke are made of this.
+vec4 texel(int level, ivec2 at, ivec2 size)
 {
     if ((u.tex_mode & 1) != 0) at.x &= size.x - 1; else at.x = clamp(at.x, 0, size.x - 1);
     if ((u.tex_mode & 2) != 0) at.y &= size.y - 1; else at.y = clamp(at.y, 0, size.y - 1);
-    ivec4 t = ivec4(texelFetch(tex, at, level) * 255.0 + 0.5);
-    if (u.pass == 2 && (u.tex_mode & 64) == 0) t.rgb = t.rgb / 8 * 8;     // the sphere map keeps 5 bits; CARSELECTENVMAP its own
+    vec4 t = floor(texelFetch(tex, at, level) * 255.0 + 0.5);
+    if (u.pass == 2 && (u.tex_mode & 64) == 0) t.rgb = floor(t.rgb * 0.125) * 8.0;     // the sphere map keeps 5 bits; CARSELECTENVMAP its own
     return t;
 }
 
-ivec4 sample_level(int level, vec2 uv, bool linear)
+vec4 sample_level(int level, vec2 uv, bool linear)
 {
     ivec2 size = textureSize(tex, level);
     uv /= float(1 << level);
     if (!linear) return texel(level, ivec2(floor(uv)), size);
     uv -= 0.5;
     vec2 f = floor(uv);
-    ivec2 i = ivec2(f), w = ivec2((uv - f) * 256.0);
-    ivec4 t00 = texel(level, i, size), t10 = texel(level, i + ivec2(1, 0), size);
-    ivec4 t01 = texel(level, i + ivec2(0, 1), size), t11 = texel(level, i + ivec2(1, 1), size);
-    ivec4 top = t00 + ((t10 - t00) * w.x >> 8), bottom = t01 + ((t11 - t01) * w.x >> 8);
-    return top + ((bottom - top) * w.y >> 8);
+    ivec2 i = ivec2(f);
+    vec2 w = floor((uv - f) * 256.0) * (1.0 / 256.0);
+    vec4 t00 = texel(level, i, size), t10 = texel(level, i + ivec2(1, 0), size);
+    vec4 t01 = texel(level, i + ivec2(0, 1), size), t11 = texel(level, i + ivec2(1, 1), size);
+    vec4 top = t00 + floor((t10 - t00) * w.x), bottom = t01 + floor((t11 - t01) * w.x);
+    return top + floor((bottom - top) * w.y);
 }
 
 vec4 sample_tex(float lod)
@@ -82,22 +85,16 @@ vec4 sample_tex(float lod)
     vec2 uv = v_st * vec2(textureSize(tex, 0));
     int mxl = u.tex_mode >> 8;
     bool min_linear = (u.tex_mode & 8) != 0;
-    ivec4 t;
-    if (lod <= 0.0) {
-        t = sample_level(0, uv, (u.tex_mode & 4) != 0);
-    } else if (mxl == 0) {
-        t = sample_level(0, uv, min_linear);
-    } else if ((u.tex_mode & 16) == 0) {
-        t = sample_level(min(int(lod + 0.5), mxl), uv, min_linear);
-    } else {
-        int l0 = min(int(lod), mxl);
-        t = sample_level(l0, uv, min_linear);
-        if (l0 != mxl) {
-            ivec4 t1 = sample_level(l0 + 1, uv, min_linear);
-            t += (t1 - t) * int((lod - float(l0)) * 256.0) >> 8;
-        }
+    if (lod <= 0.0) return sample_level(0, uv, (u.tex_mode & 4) != 0);
+    if (mxl == 0) return sample_level(0, uv, min_linear);
+    if ((u.tex_mode & 16) == 0) return sample_level(min(int(lod + 0.5), mxl), uv, min_linear);
+    int l0 = min(int(lod), mxl);
+    vec4 t = sample_level(l0, uv, min_linear);
+    if (l0 != mxl) {
+        vec4 t1 = sample_level(l0 + 1, uv, min_linear);
+        t += floor((t1 - t) * (floor((lod - float(l0)) * 256.0) * (1.0 / 256.0)));
     }
-    return vec4(t);
+    return t;
 }
 
 void main()
@@ -112,7 +109,18 @@ void main()
         // the GS's level goes by Q alone: (log2(1 / Q) << L) + K, and Q is 1 / w
         float lod = u.pass == 2 ? 0.0 : log2(1.0 / gl_FragCoord.w) * pow(2.0, u.lod_l) + (u.pass == 0 ? v_k : 0.0);
         // the setting's anisotropic filter: the level goes by how the texture lies on the screen, not by Q
-        vec4 t = (u.tex_mode & 32) != 0 ? texture(tex, v_st) * 255.0 : sample_tex(lod);
+        vec4 t;
+        if ((u.tex_mode & 32) != 0) {
+            t = texture(tex, v_st) * 255.0;
+        } else if (u.pass == 2) {           // the sphere map's 5 bits are cut before the filter
+            t = sample_tex(lod);
+        } else {
+            // The GPU's own filter at the GS's level: its sampler has the draw's wrap and filters. The GS's sums done here cost six times as
+            // much, and a screen full of smoke (the forest fire) took the race from 60 frames a second to 26. The two are within a step or
+            // two of 255 of each other; rounded down, as the GS does. The alpha test is a step of its own: near its edge, the GS's sums.
+            t = floor(textureLod(tex, v_st, lod) * 255.0 + 0.0625);
+            if (ALPHA_TEST && u.alpha_test > 0.5 && abs(floor(c.a * t.a / 128.0) - 48.0) < 6.0) t = sample_tex(lod);
+        }
         // the sphere map: its alpha is 1. The showroom's own map (bit 64) is 32 bits, and its alpha goes into As as any texture's
         if (u.pass == 2 && (u.tex_mode & 64) == 0) t.a = 128.0;
         if (u.tfx == 1) {                   // DECAL

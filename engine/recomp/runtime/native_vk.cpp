@@ -1928,6 +1928,16 @@ static bool setup_resources()
     const VkShaderModule frag_clip = g.clip_far ? shader(kFragClip, sizeof kFragClip) : VK_NULL_HANDLE;
     // the old shaders as well only for HP2_PERFAB's comparison, or where there is no clip distance
     const bool old_too = getenv("HP2_PERFAB") != nullptr || getenv("HP2_PIXAB") != nullptr;
+    // HP2_ABFRAG=<file.spv>: with either, the other side is this shader of the scene instead, everything else as the new side's: a change
+    // of native.frag against the one before it (glslangValidator -V -DCLIP_FAR)
+    VkShaderModule frag_other = VK_NULL_HANDLE;
+    if (FILE *f = old_too && g.clip_far && getenv("HP2_ABFRAG") ? fopen(getenv("HP2_ABFRAG"), "rb") : nullptr) {
+        std::vector<uint32_t> words(1 << 16);
+        words.resize(fread(words.data(), 4, words.size(), f));
+        fclose(f);
+        if (!words.empty()) frag_other = shader(words.data(), words.size() * 4);
+        fprintf(g_hle_log, "native: ab: the other side is %s, %zu words\n", getenv("HP2_ABFRAG"), words.size());
+    }
     VkBool32 spec_alpha_test = VK_TRUE;
     VkSpecializationMapEntry spec_entry = {0, 0, sizeof(VkBool32)};
     VkSpecializationInfo spec = {1, &spec_entry, sizeof(VkBool32), &spec_alpha_test};
@@ -1991,11 +2001,11 @@ static bool setup_resources()
     ms.rasterizationSamples = set ? g.samples : VK_SAMPLE_COUNT_1_BIT;
     for (int v = 0; v < 2; v++) {
     if (v == 0 ? !g.clip_far : g.clip_far && !old_too) continue;
-    st[0].module = v ? vert_old : vert_clip;
-    st[1].module = v ? frag_old : frag_clip;
+    st[0].module = v && !frag_other ? vert_old : vert_clip;
+    st[1].module = v ? frag_other ? frag_other : frag_old : frag_clip;
     st[1].pSpecializationInfo = &spec;
     for (int at = 0; at < 2; at++) {
-    spec_alpha_test = v == 1 || at == 1;    // the old shaders kept the test whatever the draw
+    spec_alpha_test = (v == 1 && !frag_other) || at == 1;    // the old shaders kept the test whatever the draw
     auto &pipes = (set ? g.pipeline_ms : g.pipeline)[v][at];
     auto &alpha_pipes = (set ? g.alpha_only_ms : g.alpha_only)[v][at];
     ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
