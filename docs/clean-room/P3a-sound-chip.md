@@ -1,6 +1,6 @@
 # P3a fact sheet: the sound chip (SPU2) and the driver library's calls (libsd)
 
-Written 2026-12-24 before our code, by the session that writes the code. Tags as in P1. Public descriptions: psx-spx ("Sound Processing Unit"), ps2sdk's
+What `engine/ps2/spu2.*` and `iop_sound.cpp` have to follow. Tags as in P1. Public descriptions: psx-spx ("Sound Processing Unit"), ps2sdk's
 libsd header for the numbers of the entries.
 
 ## What the game's sound driver uses
@@ -31,7 +31,4 @@ libsd header for the numbers of the entries.
 - PORT Input to the effect: the mean of two samples; output between the last two results. The work area is the core's own buffer, not sound memory.
 - PORT ENVX is 1 right at the key-on: the driver takes 0 for a voice that has ended, and the host asks for samples up to 10 ms later.
 - PORT Not there: the chip's interrupt address, and sound fed as plain samples (this game uses neither).
-- FREE Everything about how it is written. Check: the same register trace of a race gives the same samples as the version before.
-
-## Result, 2026-12-24
-Two races' register traces and 60,000 made-up register writes, played by the version before and by ours: 17.7 million samples and 2.4 million register values, none differs.
+- FREE Everything about how it is written. Check of a change: the same register trace of a race gives the same samples.

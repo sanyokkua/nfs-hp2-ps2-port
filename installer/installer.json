@@ -2,7 +2,7 @@
   "schema": 2,
   "title": "NFS Hot Pursuit 2", "prefix": "HP2", "platform": "PlayStation 2",
   "source": "https://github.com/sanyokkua/nfs-hp2-ps2-port",
-  "version": "0.3.0", "bundle_id": "io.github.sanyokkua.nfshp2.installer",
+  "version": "0.3.1", "bundle_id": "io.github.sanyokkua.nfshp2.installer",
   "accepts": { "extensions": ["iso"], "folders": false },
   "probe": "kit/bin/probe", "install": "kit/bin/install_steps.sh",
   "steps": [

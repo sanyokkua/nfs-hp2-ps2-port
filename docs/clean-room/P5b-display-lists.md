@@ -1,10 +1,9 @@
 # P5b: from the game's draw lists to the frame
 
-What the port has to do to turn the game's lists (its engine calls itself "Ecstasy") into the frame the renderer draws (`native.h`).
-Facts only: addresses, formats, sums, behaviour a player sees. The code is written from this sheet. Names in capitals are ours.
+What the port has to do to turn the game's lists (its engine calls itself "Ecstasy") into the frame the renderer draws (`engine/ps2/metal/frame.h`).
+Facts only: addresses, formats, sums, behaviour a player sees. Code: `games/hp2/draw/`.
 
-Not taken over: the decoder of the films, the unpacker, the copies (the game's translated code does them; measured 2026-12-24: 1.4 ms a
-film frame, no cost in a race), texture replacement files, statistics for a study that is over.
+The decoder of the films, the unpacker and the copies are the game's translated code (1.4 ms a film frame, no cost in a race).
 
 ## 1. Textures
 TextureInfo, by offset: name +8 (24 characters), width +0x24, height +0x26 (halves), bits a texel +0x28 (4, 8, 32), palette entries +0x2a,
@@ -21,7 +20,7 @@ minifying +0x70 (GS: 0 nearest, 1 linear, 2 nearest mip nearest, 3 nearest mip l
 - A texture is known by image and palette address. It can change in place (films, streamed screens): each frame it is used in, the whole
   palette and a sample of the image are summed; a texture named MOVIE_* is summed whole. The sample's step must not be a multiple of the width.
 - The renderer may drop a texture it has not drawn for 900 frames; the frame number of the last use and "is on the GPU" are read and
-  written under one lock (`g_native_tex_mutex`).
+  written under one lock (`draw::textures_mutex`).
 - BUTTONSOUT and REPLAYBOTTOM_NEW hold the pictures of the pad's buttons: they are decoded again when the button icons change
   (`button_icons_version`); REPLAYBOTTOM_NEW (640 x 62 and up) is painted over (`replay_bar_icons`).
 - TRACKnn_MAP is asked for with the nearest texel and shown several times larger: filtered.
@@ -54,7 +53,7 @@ per the VU User's Manual; only V-n with mask off are used, S-n fills the quad, V
 - The mirror's quad stops two of its target's columns short of the right edge: those columns are not clean.
 
 ### The wide picture
-Any shape above 4:3 (aspect x 10000 > 13334): the 3D is widened by the game's own view; 2D is narrowed by f = (4/3) / aspect. `HP2_NATIVEEXACT` turns it off.
+Any shape above 4:3 (aspect x 10000 > 13334): the 3D is widened by the game's own view; 2D is narrowed by f = (4/3) / aspect.
 - Not touched: targets 7 and above, target 7 itself; in the player's views the radial blur (TextureInfo at gp-25124) and the last frame's picture;
   pieces 400 pixels wide or more that have no texture or one at most 64 wide; on the 2D layer (targets 0 and 3) pieces from 0 to 512.
 - In a view (sun, spark): each quad narrowed about its own middle.
@@ -97,8 +96,6 @@ The sprites are made here by the game's rules (RenderEffects 0x128da0) without c
   Depth: bits of the float Z, 28 bits, shifted right by word gp-23440, over 2^24. We drop by depth only, so a sprite is not lost as its middle leaves the picture.
 - Soft sprite: per vertex the corner (+-127 in the normal) and the radius in metres (in w); per view a light block: how screen Z and W go with the distance ahead.
 - The mirror and reflections are not narrowed; sprites in a wide view are, about their middle.
-
-Dropped: "Particles: High" (level 2, only by an environment variable; never in the menu), the audits and logs of the study.
 
 ## 9. The lists
 AttachDmaDataListMain (0x10a438, list in argument 2) is called for every list; the packets the original builds from it are read by nobody, so it does not run.
@@ -161,7 +158,7 @@ The lists are read on the game's thread as they come (they point at live data); 
 - DoSteering (0x13b630): the least step float gp-31548 is for a thirtieth: x step x 30. The car's own steering scale (car +12, +768) comes off
   the wheel's word (driver +528) in steps that do not begin a thirtieth. Driver +560 the car.
 - Averages of the AI (callers 0x139760..0x1398c8, 1 to 31 numbers): built with 8 times the room; the length used follows the steps (PidError::Record): N x steps / 30, kept with the newest numbers. Average: +0 room, +1 next, +2 held, +4 sum, +8 mean, +12 the numbers.
-- JoyHandler_ResetCar (0x13c028): the reset sets the car's word +2140 (the police's interest); put back when no police is near (0x225d30 with manager gp-15620, distance float gp-15592), for a player's car outside the attract demo.
+- JoyHandler_ResetCar (0x13c028): the reset sets the car's word +2140 (the police's interest). With Reset in a Chase on Police near it is put back when no police is near (0x225d30 with manager gp-15620, distance float gp-15592), for a player's car outside the attract demo.
 - The driver figure and the cutscenes run at 30 frames of animation: at more steps the time between two frames is a mix of both (rotations: the shorter way, made unit length).
 
 ## 15. FetchVRAM (0x111348)

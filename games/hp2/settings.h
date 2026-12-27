@@ -44,6 +44,7 @@ struct Settings {
     // the rest
     int volume = 100;
     int debug_menu = 0, cheat_menu = 0;
+    int reset_near_police = 0;              // a car put back on the road in a chase is caught: 0 always, as on the PS2, 1 only with police near
     unsigned char cheats[96] = {};          // by the place in the game's table of codes
     std::string language = "ENGLISH";
     int log = 1;

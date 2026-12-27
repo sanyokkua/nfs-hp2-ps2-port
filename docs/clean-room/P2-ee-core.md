@@ -1,6 +1,6 @@
 # P2 fact sheet: the EE core (processor state, memory, floats, system calls)
 
-Written 2026-12-24 before our code, by the session that writes the code. Tags as in P1.
+What the processor's part of `engine/ps2/` has to follow. Tags as in P1.
 
 ## Memory
 - HW 32 MB main memory at 0, mirrored at 0x2... and 0x3... (uncached) and in kseg0/kseg1 (0x8..., 0xA...). 16 KB scratchpad at 0x70000000: this game's stack lives there.
@@ -39,10 +39,7 @@ Written 2026-12-24 before our code, by the session that writes the code. Tags as
   registers saved, and does not nest. PORT It runs on the game's stack 0x400 below sp.
 - PORT Loading: the segments of the ELF file, then the gamepad setups' table words, then the entry with sp = 0x01FFFF00.
 
-## This game's fixes that live in the core today and move to games/hp2
+## This game's own fixes (`games/hp2/game_fixes.cpp`)
 - bAssertFail (0x250ac0): the log gets the expression, the file and the line.
 - bSnd_LockChannels (0x2638a0; result 0xfffc = no free run of voices): asked from 0x273388..0x273468 it asserts and stops the game. A Mac loads faster than a PS2, so the
   menu's sounds may still be ending: wait up to 0.5 s with the driver's update (0x25f418) and ask again. The table of kept voices is at 0x322490 (48 bytes).
-
-## Dropped
-Windows parts, the site list and its accessors, comparing and counting builds, the software float mode for the web, test-only variables except the replay's.

@@ -176,10 +176,11 @@ void HOOK_Record__8PidErrorff(Ctx &c, Original orig)
 }
 
 // ---- a reset in a chase ----
-// The PS2 takes a car that was put back on the road for caught, however far the police are. Here only with a police car about; else its mark is
-// left as it was: the car goes back, the chase goes on.
+// The PS2 takes a car that was put back on the road for caught, however far the police are. A setting asks for a police car about; without one
+// the car's mark is left as it was: the car goes back, the chase goes on.
 void HOOK_JoyHandler_ResetCar__10RealDriver12JoystickPort8JoyEventUcPv(Ctx &c, Original orig)
 {
+    if (!settings.reset_near_police) return orig(c);
     constexpr u32 IS_COP_NEARBY = 0x225D30, JUST_RESET = 2140;
     const Inside inside(c);
     const u32 police = LW(gp() - 15620), driver = c.r[7].w[0], car = driver ? LW(driver + 560) : 0;

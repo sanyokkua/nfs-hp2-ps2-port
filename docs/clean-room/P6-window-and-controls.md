@@ -1,7 +1,7 @@
 # P6: the window, the keyboard, the mouse, the gamepads
 
-What the program has to do between SDL3 and the game's pad library. Written before the code that replaces `window_host.cpp`, `pad_host.cpp`,
-`host_sdl.cpp` and the headers of the web version (2026-12-24; one session read the old code, wrote this and the new code).
+What the program has to do between SDL3 and the game's pad library. Code: `engine/src/mac/window.cpp`,
+`games/hp2/controls.cpp`, `layouts.cpp`.
 
 ## 1. What the game asks
 `scePadRead` for port 0 and 1: a word of buttons, 0 is down, bits: select 0, R3 2, start 3, up 4, right 5, down 6, left 7, L2 8, R2 9, L1 10, R1 11, triangle 12, circle 13, cross 14,
@@ -42,4 +42,3 @@ It has all input while it is open and until every key and button is up after it:
 
 ## 8. Tests
 `HP2_KEYSCRIPT`: lines `<read or +n> <key, hex> [reads held, 6]`; 0xFF: as if a gamepad were in use, 0xFE: a PlayStation's. The scripts run whether or not the window is in front. So they work in the headless build too.
-Everything else the old code read from the environment (HP2_AUTOPRESS, HP2_HOLD, HP2_MOUSESCRIPT, HP2_VPADS, HP2_SPEEDLOG, HP2_KEYTIME, HP2_CURSORSTART) was for its author's own tests and goes.

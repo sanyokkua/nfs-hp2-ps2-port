@@ -1,6 +1,6 @@
 # P3b fact sheet: the I/O processor's kernel, the disc, the memory card, the pads, DMA
 
-Written 2026-12-24 before our code, by the session that writes the code. Tags as in P1. Public descriptions: ps2sdk's headers, ps2tek.
+What the system part of `engine/ps2/` has to follow. Tags as in P1. Public descriptions: ps2sdk's headers, ps2tek.
 
 ## The sound driver's processor (IOP)
 - GAME One module runs on it: STREAM.IRX, translated ahead of time for the address 0x60000. Its entry gets priority 8 and a 16 KB stack; it starts an RPC thread
@@ -12,7 +12,7 @@ Written 2026-12-24 before our code, by the session that writes the code. Tags as
   entry, stack size, priority. SemaParam: attributes, option, first count, most. Errors: unknown thread -407, semaphore -408, timer -151, interrupts already off -102.
 - HW The clock is 36.864 MHz. A hard timer's handler returns its next period, 0 to stop. AllocSysMemory(kind 0 lowest, 1 highest, 2 at the address), in blocks of 256 bytes.
 - HW SifRegisterRpc(data, server, function, buffer, _, _, queue); the queue's thread serves in SifRpcLoop: function(number, buffer, size) returns the answer's address.
-- PORT The game's thread runs the processor itself for the length of a call when it is free: no two threads that wake each other (0.85 -> 0.14 ms a frame, 2026-11-14).
+- PORT The game's thread runs the processor itself for the length of a call when it is free: no two threads that wake each other.
 - PORT The driver's waits inside a call are tens of microseconds: up to 0.3 ms the clock is watched instead of sleeping.
 - GAME The driver also reads the disc itself (sceCdRead, SCECdCallback 1 read, 4 seek) and writes the game's memory with SifSetDma {from, to, size, mode}.
 

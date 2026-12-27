@@ -1,8 +1,8 @@
 # P5a: from a frame's draw list to the picture (fact sheet)
 
-What the part must do, written before its code. Facts are of three kinds: **[GS]** how the PS2's Graphics Synthesizer and
+What `engine/ps2/metal/` has to follow. Facts are of three kinds: **[GS]** how the PS2's Graphics Synthesizer and
 VU1 work (public hardware documentation), **[game]** what Hot Pursuit 2 does with them (its own code and data), **[port]**
-what the port's settings promise. One session read the old renderer and writes the new one; the new code is written from this sheet.
+what the port's settings promise.
 
 ## 1. Division
 
@@ -112,8 +112,6 @@ It matters only where a later pass or the mirror reads it: the road's shine, a g
 - [port] Ambient occlusion: half size; normal from the depth; 10 taps in a spiral turned by a 4 x 4 pattern; fades from 50 to 90 m; laid over by 16
   taps weighted by depth.
 - [port] Soft particles: a sprite as a ball: share = part of the ball in front of what is behind it; needs a copy of the depth before the first one.
-- [port] "Particles: High": sprites computed on the GPU from birth data and the game's own steps (drag by the square, gravity, speed and
-  direction cut to bytes).
 
 ## 10. The finished picture [port]
 
@@ -127,18 +125,17 @@ SMAA (MIT, a maintained library: stays) -> brightness, contrast, gamma in the pi
   screen has. Unlimited: as many as fit in 1/60 s, the frame itself is always the last.
 - A picture that is late by more than one is left out; the game is never held back.
 
-## 12. What costs time (measured with the old renderer), and what the new one does about it
+## 12. What costs time, and what the renderer does about it
 
-| Cost | Answer |
+| What would cost time | Answer |
 |---|---|
 | CPU waits for the GPU's last picture before it starts the next | three pictures in flight, buffers in a ring |
 | Vertices and lights copied twice (host, then GPU memory) | Apple's memory is shared: written once, where the GPU reads |
-| One layer (MoltenVK) translates every call, barrier and layout | Metal directly |
 | An effect ends the pass, stores and loads colour and depth | passes joined where nothing is read back; no store of what nobody reads |
 | Pixel shader branches on every setting of a draw | shaders specialised by function constants, one for each kind of draw |
 | Every strip is hashed whole every frame on the CPU | P5b |
 
 ## 13. Proof
 
-The old Vulkan build stays as reference. The same demo steps in both, pictures at 1:1 without MSAA: mean difference and the largest place are reported;
+The same demo steps before and after a change, pictures at 1:1 without MSAA: mean difference and the largest place are reported;
 every graphics setting on and off; frame times in the same scenes on a quiet Mac.

@@ -614,6 +614,15 @@ void exit_box(Frame &f) {
 
 }  // namespace
 
+bool draw_note(Draw &d, float W, float H, double now_ms) {
+  std::string text;
+  if (!note_shown(now_ms, text)) return false;
+  const float s = H / 720.0f, size = 20 * s, h = 40 * s, w = d.measure_text(size, text.c_str()) + 40 * s, y = H - 70 * s;
+  d.round_rect((W - w) / 2, y, w, h, 8 * s, kPanel);
+  d.text((W - w) / 2 + 20 * s, y + (h - line_height(size)) / 2, size, kInk, text.c_str());
+  return true;
+}
+
 void draw_menu(Draw &d, float W, float H) {
   Core &c = core();
   c.width = W;

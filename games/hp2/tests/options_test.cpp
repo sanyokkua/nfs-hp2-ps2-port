@@ -79,10 +79,10 @@ int main()
                           "Level of Detail", "Reflections", "Shadows", "Particles", "Anti-aliasing", "Anisotropic Filtering",
                           "Ambient Occlusion", "Dithering", "Brightness", "Contrast", "Gamma", "Picture defaults", "Master Volume",
                           "Stick Dead Zone", "Steering", "Button Icons", "Player 2", "Gamepad defaults", "Zone Freeze / Helicopter",
-                          "Zone Zoom / Road Block", "Player 1's keys", "Language", "Debug Menu", "Motion Blur", "Black & White", "Heavy Fog", "R/C Car",
+                          "Zone Zoom / Road Block", "Player 1's keys", "Language", "Debug Menu", "Reset in a Chase", "Motion Blur", "Black & White", "Heavy Fog", "R/C Car",
                           "Video Mode", "Pet Helicopter", "Chrome Cars", "Championship Bonus", "Ultimate Racer Bonus", "Cars", "Cop Cars", "Tracks"})
         if (!by.count(l)) { CHECK(!"a row is missing"); printf("  %s\n", l); }
-    CHECK((int)by.size() == 45);
+    CHECK((int)by.size() == 46);
 
     // every choice of every row is kept: set, then get gives it back; and the default is what a new hp2.ini has
     for (auto &[label, r] : by) {
@@ -95,6 +95,7 @@ int main()
         }
         r->set(was);
     }
+    CHECK(by.count("Reset in a Chase") && settings.reset_near_police == 0);         // the PS2's rule unless the player asks
     // each easter egg has a row of its own: one on leaves the others off
     by["Video Mode"]->set(1);
     CHECK(g_eggs[4] == 1);
@@ -131,6 +132,12 @@ int main()
     settings_load();
     CHECK(!memcmp(kept.keys, settings.keys, sizeof kept.keys));
 
+    by["Reset in a Chase"]->set(1);                             // kept over a restart
+    settings = Settings();
+    settings_load();
+    CHECK(settings.reset_near_police == 1);
+    by["Reset in a Chase"]->set(0);
+
     CHECK(access(ini.c_str(), R_OK) == 0 && access((ini + ".new").c_str(), F_OK) != 0);     // saved whole, nothing left beside it
     CHECK(mkdir((ini + ".new").c_str(), 0700) == 0);            // it cannot be written now: the file of before stays
     settings.volume = 30;
@@ -161,6 +168,7 @@ int main()
         CHECK(s.brightness == 10 && s.contrast == 110 && s.gamma == 120 && s.frame_rate == 120 && s.vsync == 0 && s.draw_distance == 300);
         CHECK(s.max_detail == 0 && s.particles == 1 && s.shadows == 2 && s.reflections == 1 && s.show_fps == 1 && s.fps_corner == 3 && s.fps_size == 2);
         CHECK(s.volume == 70 && s.debug_menu == 1 && s.language == "GERMAN" && s.second_player == 1);
+        CHECK(s.reset_near_police == 0);                         // 0.2.0 had no such line
         CHECK(s.dead_zone == 10 && s.steering == 130 && s.icons == 2);
         CHECK(s.keys[0].of[BUTTON_CROSS] == 73 && s.keys[0].of[ZONE_FREEZE] == 70 && s.keys[1].of[BUTTON_L2] == 51 && s.keys[1].of[BUTTON_R3] == 162);
         ::settings_save();

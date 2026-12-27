@@ -55,6 +55,7 @@ const Row ROWS[] = {
     {"video", "fps_size", &Settings::fps_size, 0, 2, "0 = small, 1 = medium, 2 = large"},
     {"audio", "volume", &Settings::volume, 0, 100, "percent"},
     {"extras", "debug_menu", &Settings::debug_menu, 0, 1, "1 = the developers' Debug row in the pause menu"},
+    {"extras", "reset_near_police", &Settings::reset_near_police, 0, 1, "a car reset in a chase is caught: 0 = always, as on the PS2, 1 = only with police near"},
     {"extras", "cheat_menu", &Settings::cheat_menu, 0, 1, "1 = the cheats below are on"},
     {"gamepad", "deadzone", &Settings::dead_zone, 0, 50, "the left stick's, percent"},
     {"gamepad", "steering", &Settings::steering, 50, 200, "percent, above 100 is sharper near the middle"},

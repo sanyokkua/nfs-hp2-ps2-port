@@ -227,6 +227,14 @@ printf '#!/bin/bash\\n' > "$5"; chmod +x "$5"
         self.assertNotEqual(p.wait(10), 0)
         self.assertTrue(os.path.exists(os.path.join(self.app, "Contents/MacOS/old")))
 
+    def test_a_half_copied_new_app_goes_and_the_old_one_comes_back(self):
+        write(os.path.join(self.app, "old"))
+        os.makedirs(os.path.join(self.env["PORT_WORK"], "app.new"))      # a full disk on another volume: mv copies a part and fails
+        code = '. "$1"; mv() { case "$1" in */app.new) mkdir -p "$2/half"; return 1;; esac; command mv "$@"; }; swap_app'
+        r = subprocess.run(["/bin/bash", "-c", code, "test", os.path.join(self.kit, "bin/install_steps.sh")], env=self.env, capture_output=True, text=True)
+        self.assertEqual((r.returncode, os.listdir(self.app)), (1, ["old"]), r.stdout + r.stderr)
+        self.assertNotIn("CREATED", r.stdout)
+
 
 class Config(unittest.TestCase):
     def test_the_files_agree(self):

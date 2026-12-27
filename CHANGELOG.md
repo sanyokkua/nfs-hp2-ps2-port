@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.1 (2026-12-26)
+
+This update brings back a rule of the PlayStation 2 game: a car put back on the road during a chase counts as caught. A new setting gives you the rule of 0.3.0 instead.
+
+### Game
+
+- Fixed: a car put back on the road during a chase counts as caught, as on the PlayStation 2. In 0.3.0 this happened only with a police car near.
+
+### Settings
+
+- New: **Reset in a Chase**. **Caught (PS2)** is the PlayStation 2's rule, **Police near** is the rule of 0.3.0.
+
+### Installer
+
+- Fixed: if the new app cannot be copied completely, the unfinished copy is removed and the old app comes back.
+
+### Technical
+
+- Changed: the settings menu and the installer use newer shared code of the porting kit.
+
 ## 0.3.0 (2026-12-24)
 
 Fixes:
@@ -21,6 +41,7 @@ Improvements:
 Technical changes:
 - Renderer: Apple's Metal in place of Vulkan and MoltenVK.
 - Translator, PS2 runtime, renderer, window and controls are our own code; the project is under the MIT license.
+  Versions 0.1.0 and 0.2.0 stay under GPL-3.0-or-later; their source, with its authors' notices, is at those tags.
 - Settings menu, installer and build tools come from the porting kit.
 
 Already installed? Open the new installer and choose **Rebuild**: it does not ask for the disc again. Your saves and settings stay.

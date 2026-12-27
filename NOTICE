@@ -5,9 +5,8 @@ This project's own code is under the MIT license (LICENSE): the translators, the
 this game's part (games/hp2/), the scripts and the icon. The settings menu (overlay/), the installer (installer/) and some tools
 are the porting kit's own code, MIT as well.
 
-Versions 0.1.0 and 0.2.0 are under GPL-3.0-or-later; their source, with its authors' notices, is at those tags.
-
-The settings menu draws with Dear ImGui (MIT, LICENSES/MIT-imgui.txt) in Roboto Medium (Apache-2.0,
+The settings menu draws with Dear ImGui (MIT, LICENSES/MIT-imgui.txt), which holds stb (MIT, LICENSES/MIT-stb.txt) and the
+Proggy fonts (MIT, LICENSES/MIT-proggy.txt), in Roboto Medium (Apache-2.0,
 LICENSES/Apache-2.0-Roboto.txt). SMAA anti-aliasing (engine/ps2/metal/smaa/) is by Jorge Jimenez and others (MIT,
 LICENSES/MIT-SMAA.txt). The app uses SDL3
 (https://github.com/libsdl-org/SDL, Zlib). Details: THIRD_PARTY_NOTICES.md.

@@ -1,231 +1,180 @@
-# NFS Hot Pursuit 2 for Mac
+<p align="center"><img src="docs/screenshots/hp2/logo.webp" alt="Need for Speed: Hot Pursuit 2 title screen" width="640"></p>
 
-*Need for Speed: Hot Pursuit 2* (EA Black Box, 2002), the PlayStation 2 version, running natively on Apple Silicon Macs.
+# Need for Speed: Hot Pursuit 2 for Mac
 
-## What it is
+*Need for Speed: Hot Pursuit 2* (PlayStation 2, 2002) as a native app for Apple Silicon Macs.
 
-The game's own program, translated from the PS2's MIPS code into C++ and compiled for your Mac. It is not an emulator: there is
-no virtual PS2, the game runs as a normal Mac app with the disc's own cars, tracks, music and menus, which look and work as they
-do on the PS2. On top of that, a settings menu over the game (as in the other ports in this series) gives what makes it play well
-on a Mac: 60 fps or more, a 16:9 or 16:10 picture, a higher resolution, anti-aliasing, keys and controllers.
+**[Download](https://github.com/sanyokkua/nfs-hp2-ps2-port/releases/latest)** · [Install](#install) · [Controls and settings](#controls-and-settings) · [Player guide](docs/player-guide.md) · [Problems?](docs/troubleshooting.md)
 
-The translator, the PlayStation 2 runtime, the renderer (on Apple's Metal), the sound, the settings menu and the installer are this
-project's own code. It is one of a [series](https://github.com/sanyokkua/porting-kit) with one settings menu, one installer and one
-layout of files, for example [NFS Underground](https://github.com/sanyokkua/nfsu-xbox-port) and
-[NFS Underground 2](https://github.com/sanyokkua/nfsu2-xbox-port).
-
-**Status:** races, menus, sound, saving, gamepad and rumble work on an M1 Pro, at a steady 60 fps with most effects on.
-
-- It is an experiment, worked on when time allows; it is **not actively supported**.
-- The game has **not been played from start to finish** on it.
-- Apple Silicon and **macOS 15 or newer** only, and only the **USA release (SLUS-20362)** (Europe v1.00 has the same program).
-- Lighting may look a little darker than in PCSX2; it hasn't been compared frame by frame. The renderer draws what the game asks
-  for; it is not an emulation of the PS2's graphics chip.
-
-How it was made, step by step: [docs/PORTING.md](docs/PORTING.md). Changes per version: [CHANGELOG.md](CHANGELOG.md).
-
-## Install and play
-
-You need an **Apple Silicon Mac with macOS 15 or newer** and your own disc image (ISO) of the **USA PlayStation 2 release** of
-*Need for Speed: Hot Pursuit 2* (SLUS-20362). Nothing of the game is included: the installer builds it on your Mac from your disc.
-
-1. Download `NFS-Hot-Pursuit-2-<version>.dmg` from [Releases](https://github.com/sanyokkua/nfs-hp2-ps2-port/releases/latest),
-   open it. **NFS Hot Pursuit 2 Installer** runs right from the disk image: copying it to Applications is not
-   needed. It is not a launcher: once the game is installed you can delete it; open it from the DMG again to update or
-   remove the game.
-2. **Open it.** The installer isn't notarized by Apple, so the first time macOS refuses. Close that message (don't move it to the
-   Trash), go to **System Settings > Privacy & Security**, scroll to the message about it, click **Open Anyway** and confirm.
-3. **Apple's Command Line Tools.** The game is compiled with them. If they aren't installed, macOS offers to install them: click
-   Install, and the installer goes on by itself when they are there.
-4. **Choose your disc image.** The installer checks it (the program `SLUS_203.62` must be the USA release's), copies the game's
-   files (2.9 GB) into `~/Library/Application Support/NFS Hot Pursuit 2`, translates the game's program to C++ and compiles it. On
-   an M1 Pro that takes under a minute, once. A window shows how far it is.
-5. **NFS Hot Pursuit 2** is put in Applications (in `~/Applications` when Applications isn't writable). Play it from there. You can
-   delete the disc image and the installer afterwards. The installer lets you choose other places for the app, the game's files,
-   the saves and the logs.
-
-**Updating from 0.2.0:** open the new installer. It finds the game and offers **Rebuild**: your settings and saves stay, and the
-disc image isn't needed. Opened again, the installer also offers **Remove**, which keeps your saves unless you tick them.
-
-### Controls
-
-**A controller** works as a DualShock 2: anything macOS knows (Xbox, PlayStation, MFi), with rumble. A PlayStation controller
-shows the disc's own button icons; other controllers and the keyboard get theirs drawn in.
-
-**The keyboard**, in the menus: arrows, **Enter** (Cross), **Esc** (Triangle, back), **Tab** (Circle, help), **Space** (Square),
-**Q / E** (L1 / R1), **1 / 2** (L2 / R2), **Backspace** (Select). Driving: W/S or the arrows, Space handbrake, C camera, H horn,
-R reset; the driving keys can be changed in the settings menu (Controls).
-
-### The settings menu
-
-| | Controller | Keyboard and mouse |
-|---|---|---|
-| Open and close | **Back + Start** together | **F1** (on a MacBook **fn+F1**, unless the F-keys are set as standard keys) or **Cmd+,** |
-| Move | D-pad or left stick | arrows, or the mouse |
-| Change a setting | left/right, or **A** | left/right, Enter, or click its arrows |
-| To the sections, to Exit and Close | **LB / RB** | Q / E |
-| Back, then close | **B** | Esc |
-
-While the menu is open the game gets no input. Beside the list, the chosen setting says what it does, where you will see it and what
-to watch out for. **Exit Game** and **Close Menu** are at the bottom. Every change applies at once and is saved in `hp2.ini`.
-
-| Section | Settings |
-|---|---|
-| Graphics | Window; Aspect Ratio (4:3 as on the PS2, your screen's shape, 16:10, 16:9, 21:9, with black bars where the screen differs); Resolution; Render Scale (above 100% the picture is drawn larger than the screen and scaled down); VSync; Frame Rate (30 as on the PS2, 60, 120 and more); Show FPS; Draw Distance; Level of Detail; Reflections; Shadows; Particles; Anti-aliasing; Anisotropic Filtering; Ambient Occlusion; Dithering; Brightness; Contrast; Gamma |
-| Sound | Master Volume (the game's own sliders are in its Options > Audio) |
-| Controls | the driving keys, Stick Dead Zone, Steering, Button Icons, Player 2 |
-| Tweaks | the developers' Debug Menu (in the pause menu), the game's cheats (Cars, Cop Cars, Tracks) and its easter eggs, one by one |
-| Other | Language, the game's folders, about |
-
-### Saving and quitting
-
-**Options > Save/Load** saves, loads and switches **Autosave** (with left and right). Autosave writes the save when you switch it on, and is the
-game's own save after events. The save is one file, `saves/save.dat` in your folder. To quit: **Exit** in the main menu, **Exit Game** in
-the settings menu (both ask first), **Cmd+Q**, or close the window; your progress is written first. **Cmd+Enter** or **Cmd+F**
-switches full screen.
-
-### Your files
-
-Everything is in `~/Library/Application Support/NFS Hot Pursuit 2/`:
-
-| Folder | What |
-|---|---|
-| `game/` | the disc's files |
-| `player/` | `hp2.ini`: every setting |
-| `saves/` | the memory card (`save.dat`) |
-| `logs/` | `hp2.log` (the last five runs) and `install.log` |
-
-The installer also writes `install.json` (what it made, for Rebuild and Remove) and `paths.ini` (where the folders are). To remove the
-game, open the installer and choose **Remove**. Version 0.1.0's files (`hp2.ini` at the top, PC Profiles in `saves/<name>/`) are moved
-on the first start: the last profile's save becomes the memory card.
-
-## Screenshots
-
-On a MacBook Pro's own screen, drawn at 3456 x 2168.
+> [!IMPORTANT]
+> This is an unofficial fan project, made in free time. No game files are included: you need your own copy of the game.
 
 | | |
 |---|---|
-| ![A mountain road](docs/screenshots/mountain-road.webp) | ![The sun over the road, from the driver's seat](docs/screenshots/dashboard-sun.webp) |
-| National Forest | The dashboard view |
-| ![The helicopter over the coast](docs/screenshots/coast-helicopter.webp) | ![The coast road](docs/screenshots/coast-road.webp) |
-| Calypso Coast, with the Pet Helicopter | The coast road |
-| ![The old town](docs/screenshots/old-town.webp) | ![The settings menu](docs/screenshots/settings-menu.webp) |
-| The old town | The settings menu |
+| Game | Need for Speed: Hot Pursuit 2 |
+| Developer, publisher | EA Black Box, Electronic Arts |
+| Year, genre | 2002, racing |
+| Ported from | PlayStation 2, USA (SLUS-20362), version 1.00 |
+| Runs on | Macs with Apple Silicon (M1 or newer), macOS 15 or newer |
+| Status | **Playable**, version 0.3.1. Not yet played from start to finish |
 
-## How it works
+## About
 
-The PS2 runs the game's program, a MIPS file called `SLUS_203.62`, on its Emotion Engine with Sony's system software, a sound
-processor (the IOP) and a graphics chip (the GS). A Mac has none of these, so:
+You race sports cars on long open roads, with or without the police behind you, or drive the police car yourself. There are championships, single races and races for two players on one screen.
 
-- **The program is translated once.** A translator (Python, `engine/ps2/translate/`) turns each of the game's 9,433 functions into a C++
-  function on the PS2's registers and 32 MB of memory. Apple's compiler turns that into ARM code for your Mac. This happens on your
-  Mac, from your disc, when you install: the download holds none of the game. The EE's floats, which are not IEEE's, are
-  done in software, so the game computes exactly what it does on a PS2: its recorded demo races replay with every world checksum
-  matching (`tools/demo_check.sh`).
-- **A runtime stands in for the PS2:** system calls, the IOP's files, the memory card and the pads are done by `engine/ps2/`
-  with macOS.
-- **Graphics:** instead of emulating the GS and the vector units, the renderer reads the game's own display lists and draws them
-  with Metal, at a higher resolution and in a wider picture, and between the game's steps when you ask for more than 60 FPS.
-- **Sound:** the IOP's sound driver (`STREAM.IRX`) is translated too and plays through a software SPU2, then SDL.
-- **Menus:** the game's own, as on the PS2, plus **Exit** in the main menu; the Mac's settings live in the menu over the game.
+This port turns the original program into a Mac program. It is not an emulator. An installer builds the game from your own disc image. The cars, tracks, music and movies come from your disc, and the races follow the original rules.
 
-## Architecture
+What is added:
 
-### From your disc to the app (once, when you install)
+- 60 pictures a second or more, where the PlayStation 2 had 30;
+- a sharper picture, up to twice the resolution of your screen;
+- wide pictures: 16:9, 16:10, 21:9 or the shape of your window or screen;
+- scenery that shows from farther away, finer shadows and reflections, smoother edges;
+- a settings menu over the game;
+- modern controllers (Xbox, PlayStation and others), or the keyboard.
 
-```mermaid
-flowchart LR
-    ISO["your disc image<br/>(SLUS-20362)"] -->|"import, SHA-1 check"| GAME["NFSHP2/ + SLUS_203.62<br/>Application Support"]
-    GAME -->|"ee.py, iop.py<br/>(the translators)"| CPP["the game's code as C++<br/>9,433 functions + the sound driver"]
-    CPP --> CLANG["clang++<br/>(Command Line Tools)"]
-    KIT["installer kit: the runtime, renderer, Mac window<br/>and settings menu as source, SDL3"] --> CLANG
-    CLANG --> APP["NFS Hot Pursuit 2.app"]
-```
+The project is worked on when there is free time, so answers and fixes can take a while.
 
-### While you play
+## Screenshots
 
-```mermaid
-flowchart TB
-    subgraph mac["Mac host (engine/src/mac, overlay)"]
-        EV["main thread: window, keyboard,<br/>mouse, controllers (SDL3)"]
-        MENU["settings menu (Dear ImGui)"]
-        PLAYER["player folder, hp2.ini"]
-    end
-    subgraph game["the game (translated to C++)"]
-        EE["EE code (the game's thread)"]
-    end
-    subgraph runtime["PS2 runtime (engine/ps2)"]
-        HLE["system calls, IOP and files,<br/>memory card, pads"]
-        SPU["STREAM.IRX translated, software SPU2"]
-        NAT["display-list reader (games/hp2/draw):<br/>what the game draws, not the GS"]
-    end
-    EV --> HLE --> EE
-    EV -->|"Back+Start, F1"| MENU
-    EE --> SPU --> OUT["SDL sound"]
-    EE --> NAT --> VK["renderer on Metal (engine/ps2/metal)"]
-    MENU -->|"drawn over the frame"| VK
-    VK --> SCREEN["your screen"]
-```
-
-### The repository
-
-| Folder | What |
+| | |
 |---|---|
-| `engine/ps2/` | the PS2: translators (`translate/`), processor, system calls, sound chip, disc, memory card, and the renderer (`metal/`). Nothing of this game is in it |
-| `engine/src/mac/` | the Mac: window, keys, gamepads, sound output, the player's folder |
-| `overlay/`, `installer/` | the settings menu and the installer app, shared with the other ports: they come from the [porting kit](https://github.com/sanyokkua/porting-kit) (`kit.lock`, `tools/kit_check.py`) and are not changed here |
-| `games/hp2/` | this game: its addresses (`program.txt`), what it draws (`draw/`), its menus and race clock, the settings rows (`options.cpp`), tests |
-| `mac/` | the scripts the installer runs on the player's Mac (disc check, copy, build, app) |
-| `tools/` | for developers: dependencies, release build, the demo check, play, the installer DMG, measuring, publish check |
-| `tests/` | tests of the scripts, and `dmg_no_game_code.sh`: the DMG holds no game code or data |
-| `docs/` | how the port was made, what each part of our code was written from (`clean-room/`), what each setting does and how it was checked (`settings-audit.md`), screenshots |
+| ![The main menu with Hot Pursuit, World Racing, Options and Exit](docs/screenshots/hp2/03-menu-main.webp) | ![A black sports car on the coast road, high above the sea](docs/screenshots/hp2/01-gameplay-coast-chase.webp) |
+| Main menu | Hot Pursuit, on the coast |
+| ![A red Jaguar drifts through a bend at sunset, tires smoking](docs/screenshots/hp2/02-gameplay-world-racing.webp) | ![The settings menu open over the game](docs/screenshots/hp2/04-settings-graphics.webp) |
+| World Racing, without police | Settings menu |
 
-Everything the port is built from is in this repository; nothing is downloaded at build time but SDL's pinned source. The
-repository and the DMG hold no game files and no translated code.
+**The macOS security warning.** It comes once, when you open the installer ([what to do](docs/troubleshooting.md#macos-blocks-the-installer)). The picture is an example: your installer has another name.
 
-### Build from source (macOS, Apple Silicon)
+<img src="docs/screenshots/macos/2-open-anyway.webp" width="260" alt="macOS asks whether to open the installer, with the buttons Open Anyway and Done">
+
+**Render Scale**, the same moment. At 20% the picture is about as fine as on the PlayStation 2:
+
+| 20% | 100% (the window's size) | 200% |
+|---|---|---|
+| ![The race at 20%: rough edges](docs/screenshots/hp2/compare-scale-0.2x.webp) | ![The race at 100%: clear edges](docs/screenshots/hp2/compare-scale-1x.webp) | ![The race at 200%: the smoothest edges](docs/screenshots/hp2/compare-scale-2x.webp) |
+
+**Aspect Ratio**, the same moment:
+
+| 4:3 (original) | 16:9 | 16:10 (MacBook screen) |
+|---|---|---|
+| ![The race in 4:3](docs/screenshots/hp2/compare-picture-4x3.webp) | ![The race in 16:9, with more to see on both sides](docs/screenshots/hp2/compare-picture-16x9.webp) | ![The race in 16:10](docs/screenshots/hp2/compare-picture-16x10.webp) |
+
+## Install
+
+**You need:**
+
+- a Mac with Apple Silicon and macOS 15 or newer;
+- your own disc image (`.iso`) of the **USA** PlayStation 2 version (SLUS-20362, version 1.00). Other versions are not supported;
+- about 3.6 GB of free disk space;
+- Apple's free Command Line Tools. The installer tells you if they are missing and how to get them.
+
+**Steps:**
+
+1. Download [`NFS-Hot-Pursuit-2.dmg`](https://github.com/sanyokkua/nfs-hp2-ps2-port/releases/latest/download/NFS-Hot-Pursuit-2.dmg), always the newest version, and open it. What is new and the checksum: [Releases](https://github.com/sanyokkua/nfs-hp2-ps2-port/releases/latest).
+2. Open the installer in the window that appears. macOS blocks it the first time, because the app is not checked by Apple. Close the message, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** ([steps with pictures](docs/troubleshooting.md#macos-blocks-the-installer)).
+3. Drop your disc image on the window. The installer shows which game it found. Click **Continue**.
+4. Check the folders and click **Install**. It takes about 35 seconds on an idle M1 Pro; a busy Mac takes longer.
+5. Play. **NFS Hot Pursuit 2** is in your Applications folder.
+
+To update, download the new installer, open it and choose **Rebuild**. To remove the game, open the installer and choose **Remove**. Your saves are kept unless you choose to delete them. More: [Player guide](docs/player-guide.md#update-and-remove).
+
+## Controls and settings
+
+| Action | Controller (Xbox / PlayStation) | Keyboard |
+|---|---|---|
+| Accelerate, brake | A, X (Cross, Square) | Up, Down |
+| Steer | left stick or D-pad | Left, Right |
+| Handbrake | RB (R1) | Space |
+| Speed boost, as a cop | press the right stick (R3) | Left Shift |
+| Shift up, shift down | RT, LT (R2, L2) | X, Z |
+| Change view, look back | Y, LB (Triangle, L1) | C, Q |
+| Horn or siren | B (Circle) | H |
+| Pause | Menu (Options) | Esc |
+| **Open the settings menu** | **Back + Start** (Share + Options) | **F1** or **Cmd+,** |
+
+On a MacBook, press **fn+F1**. In the game's own menus, Enter accepts and Esc goes back.
+
+The game has more controller layouts, also with the throttle and brake on the triggers. Choose one in the game: **Options > Controller**.
+
+The settings menu opens over the game, and most changes work at once. Each setting has a short explanation.
+
+| Section | What you can change |
+|---|---|
+| Graphics | window, picture shape, resolution, frame rate, view distance, shadows, reflections, smoother edges, brightness |
+| Sound | the overall volume |
+| Controls | keys, the stick, button icons, what player 2 drives with |
+| Tweaks | the game's cheats and easter eggs |
+| Other | language; open the folders with game files, saves and logs; reset all settings |
+
+All settings, saves and folders are described in the [Player guide](docs/player-guide.md).
+
+## Known issues
+
+- The language does not change during a race. Change it in the game's menus.
+- The game's menus stay 4:3. Only races use the wider picture.
+- No key was found that leaves the **Debug Menu**. Press F1 and choose **Exit Game**.
+- The game can slow down while another window covers it completely.
+- When a stuck car spins its wheels, dust fills the screen and the game can slow down to 30 to 40 FPS in full screen. Drive on, or lower **Render Scale**.
+
+Full list and solutions: [Troubleshooting](docs/troubleshooting.md).
+
+## Build the installer yourself
+
+You need the items from [Install](#install), plus [Homebrew](https://brew.sh).
 
 ```sh
+git clone https://github.com/sanyokkua/nfs-hp2-ps2-port.git
+cd nfs-hp2-ps2-port
 brew install cmake ninja
-tools/install_disc.sh <your .iso>     # game/extracted: NFSHP2/ + data/SLUS_203.62
-tools/deps.sh                         # SDL3 (macOS 15+) -> build/deps
-tools/build_release.sh                # translate (engine/work) + build -> build/release/hp2, hp2_headless
-tools/demo_check.sh build/release/hp2_headless   # the 5 demo races replay bit-exact (1 to 2 minutes)
-tools/play.sh                         # play this build (its own player folder)
-tools/make_dmg.sh                     # the installer DMG, checked by tests/dmg_no_game_code.sh
+tools/install_disc.sh <your disc image>
+tools/deps.sh
+tools/build_release.sh
+tools/make_dmg.sh
 ```
 
-**Diagnostics.** Environment variables: `HP2_DATA=<folder>` (the game's files), `HP2_USER_DIR=<folder>` (another player
-folder), `HP2_NATIVESHOT=<path%03d.bmp>` with
-`HP2_NATIVESHOTN=<frames>` (frame dumps), `HP2_NATIVELOG=1` (renderer log), `HP2_DEMOREPLAY=<1..5>` with `HP2_DEMOQUIT=1` (play a
-demo recording and check it), `HP2_KEYSCRIPT=<file>` (scripted keys), `HP2_OVERLAY_SCRIPT="<s>:open,<s>:next,..."` with
-`HP2_OVERLAY_SHOT=<prefix>` (scripted settings-menu steps and screenshots). `HP2_PRESENTTRACE=<file>` writes every picture's times
-(`tools/motion_report.py` reads it: pictures a second, how evenly the race moves). `HP2_RAWSTEP=1` and `HP2_NOPACE=1` switch 0.3.0's
-even steps and even pictures off, to compare. The installer without a window: `HP2_NO_UI=1` with `HP2_ACTION=install|rebuild|remove`,
-`HP2_IMPORT_ISO=<iso>`, `HP2_INSTALL_DIR=<folder>`.
+The last command writes the installer (`.dmg`) into `build/dmg/`. Each step, tests and debugging: [Development](docs/development.md).
 
-## Thanks
+## What is in this repository
 
-| Project | Author | What it gives this port | License |
+| Folder | What is inside |
+|---|---|
+| `games/hp2/` | code and settings made for this game |
+| `engine/` | the replacement for the PlayStation 2: system, graphics, sound, controllers |
+| `overlay/` | the settings menu |
+| `installer/`, `mac/` | the installer and the steps it runs on your Mac |
+| `tools/`, `tests/` | build tools and checks |
+| `docs/` | documentation |
+
+| Document | For |
+|---|---|
+| [Player guide](docs/player-guide.md) | all controls and settings, saves, folders, update, remove |
+| [Troubleshooting](docs/troubleshooting.md) | known issues, solutions, how to report a problem |
+| [Architecture](docs/architecture.md) | how the port works |
+| [Development](docs/development.md) | build, run, test, release |
+| [Game notes](docs/games/hp2.md) | supported disc and checksums, facts about the game, fixes |
+| [All documents](docs/README.md) | the full list |
+| [Changelog](CHANGELOG.md) | what changed in each version |
+
+This port is made with the [porting kit](https://github.com/sanyokkua/porting-kit), shared by all ports in this series.
+
+## Credits
+
+| Project | Author | Used for | License |
 |---|---|---|---|
-| [SDL3](https://github.com/libsdl-org/SDL) | SDL team | window, input, controllers, sound | Zlib |
-| [Dear ImGui](https://github.com/ocornut/imgui) | Omar Cornut | draws the settings menu | MIT |
-| [Roboto](https://fonts.google.com/specimen/Roboto) | Google | the settings menu's font | Apache-2.0 |
-| [SMAA](https://github.com/iryoku/smaa) | Jorge Jimenez et al. | one of the anti-aliasing choices | MIT |
+| [SDL](https://github.com/libsdl-org/SDL) | SDL team | window, sound, controllers | Zlib |
+| [Dear ImGui](https://github.com/ocornut/imgui) | Omar Cornut | drawing the settings menu | MIT |
+| [Roboto](https://fonts.google.com/specimen/Roboto) | Google | font of the settings menu | Apache-2.0 |
+| [SMAA](https://github.com/iryoku/smaa) | Jorge Jimenez and others | one of the choices for smoother edges | MIT |
 
-[PCSX2](https://github.com/PCSX2/pcsx2)'s public descriptions of the PS2's floats helped, and Silent's PCSX2 patch gave the idea of the
-layouts with throttle and brake on the triggers.
-
-The license texts are in [LICENSES/](LICENSES/) and in the installer (`Contents/Resources/kit/licenses/`); details in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Full list with license texts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-MIT ([LICENSE](LICENSE), [NOTICE](NOTICE)). Versions 0.1.0 and 0.2.0 are under GPL-3.0-or-later; their source, with its authors'
-notices, is at those tags.
+This project is under the [MIT license](LICENSE). Details: [NOTICE](NOTICE). The license covers this project's code only, not the game.
 
 ## Legal notice
 
-Unofficial fan project, not affiliated with or endorsed by Electronic Arts or Sony Interactive Entertainment. *Need for Speed* and
-*Hot Pursuit* are trademarks of Electronic Arts Inc. This repository and its releases contain no game code and no game data: you
-need your own legally obtained copy of the game, and the game is built from it on your own Mac.
+This project is not affiliated with or endorsed by Electronic Arts or Sony Interactive Entertainment. *Need for Speed* and *Hot Pursuit* are trademarks of Electronic Arts Inc. PlayStation is a trademark of Sony Interactive Entertainment Inc. All other trademarks belong to their owners.
+
+This repository and its downloads contain no game code and no game files. You need your own legally obtained copy of the game. Please do not ask for game files.

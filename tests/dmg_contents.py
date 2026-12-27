@@ -9,7 +9,11 @@ import struct
 import sys
 from pathlib import Path
 
-KIT = "NFS Hot Pursuit 2 Installer.app/Contents/Resources/kit"
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "installer" / "dmg"))
+import own_icon  # noqa: E402
+
+KIT = "*.app/Contents/Resources/kit"         # the installer's name holds its version
 KIT_NEEDS = """bin/probe bin/install_steps.sh mac/build_game.sh mac/copy_disc.py mac/hp2_disc.py mac/assemble_app.sh
     games/hp2/game.json VERSION hp2.icns libs/libSDL3.0.dylib build/engine/src/mac/sources.txt build/engine/ps2/translate/ee.py
     build/engine/ps2/metal/picture.mm build/overlay/overlay.h build/games/hp2/options.cpp build/include/SDL3/SDL.h build/VERSION
@@ -21,7 +25,7 @@ CHANCE = 1                      # so many may be found in a file by chance
 
 
 def files(top):
-    return [p for p in sorted(top.rglob("*")) if p.is_file() and not p.is_symlink() and p.relative_to(top).parts[0] != "Applications"]
+    return [p for p in sorted(top.rglob("*")) if p.is_file() and not p.is_symlink()]
 
 
 def code_of(program):
@@ -46,7 +50,7 @@ def pieces_of(code):
     return found
 
 
-def problems(dmg, disc):
+def problems(dmg, disc, port=ROOT):
     program = disc / "data" / "SLUS_203.62"
     if not program.is_file():
         yield f"{disc} has no disc: its files cannot be compared"
@@ -56,12 +60,19 @@ def problems(dmg, disc):
     if len(pieces) < PIECES // 2:
         yield f"only {len(pieces)} pieces of the program to look for"
     home = str(Path.home()).encode()
+    kits = list(dmg.glob(KIT))
+    if len(kits) != 1:
+        yield f"{len(kits)} apps with a kit, not one"
+        return
+    icon = own_icon.find(str(dmg), str(port))
     for need in KIT_NEEDS:
-        path = dmg / KIT / need
+        path = kits[0] / need
         if not path.is_file() or not path.stat().st_size:
             yield f"the kit lacks {need}"
     for path in files(dmg):
         name, data = path.relative_to(dmg), path.read_bytes()
+        if path.suffix.lower() == ".icns" and str(name) != icon and path != kits[0] / "hp2.icns":
+            yield f"an icon that is not the installer's own: {name}"
         if any(fnmatch.fnmatch(path.name.lower(), p) for p in FROM_THE_DISC):
             yield f"named like a file of the disc: {name}"
         if any(fnmatch.fnmatchcase(path.name, p) for p in TRANSLATED):

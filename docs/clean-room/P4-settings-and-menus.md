@@ -1,7 +1,7 @@
 # P4 fact sheet: settings file, languages, menus, race timing and replays
 
-Written 2026-12-24, before the code. One session wrote both this sheet and the code, which is weaker than two people doing it.
-Tags: GAME = the disc's program forces it; PORT = files or behaviour players already have; DESIGN = our choice; DEAD = not carried over.
+What `games/hp2/` has to follow.
+Tags: GAME = the disc's program forces it; PORT = files or behaviour players already have; DESIGN = our choice.
 All addresses are of SLUS-20362. `gp` is the program's data pointer.
 
 ## 1. The settings file (`hp2.ini`)
@@ -14,13 +14,12 @@ All addresses are of SLUS-20362. `gp` is the program's data pointer.
   shadow_softness 25..200 (100); monitor 0..16 (0); brightness -50..50 (0); contrast 50..150 (100); gamma 50..200 (100);
   frame_rate 30, 60, or 61..1000 = 60 steps with more pictures (30); vsync (1); draw_distance 100..600 (200); show_fps (0);
   fps_corner 0..3 (0); fps_size 0..2 (1); max_detail (1); particles 0..1 (0); shadows 0..3 (0); reflections 0..2 (0); volume 0..100 (100);
-  debug_menu (0); cheat_menu (0); cheats = list of numbers; log on/off (on); language (ENGLISH); deadzone 0..50 (24); steering 50..200 (100);
+  debug_menu (0); reset_near_police (0); cheat_menu (0); cheats = list of numbers; log on/off (on); language (ENGLISH); deadzone 0..50 (24); steering 50..200 (100);
   icons 0..2 (0); player2 0..1 (0); key_<button>, key2_<button>, key_zone_freeze, key_zone_zoom and the key2_ pair: a key's code, 0 = none.
-- PORT: key codes are the Windows virtual-key numbers, because existing files hold them. A file may hold two keys as `a,b`: the first counts,
+- PORT: key codes are the Windows virtual-key numbers, because players' files hold them. A file may hold two keys as `a,b`: the first counts,
   the second only if there is no first. One key belongs to one player: player 1 keeps it.
 - DESIGN: one table of rows (name, range, field, help text) both reads and writes, so a key cannot be read and not written. The file is written
   whole beside the old one and renamed. One writer at a time.
-- DEAD: `profile`, `gpu`, `pad_layout`, `controls`, a controls file per profile, the change of old default keys.
 
 ## 2. Calling the game and its lists
 - GAME: arguments in r4..r8, floats from f12, result r2; a caller leaves room on the stack.
@@ -61,12 +60,11 @@ All addresses are of SLUS-20362. `gp` is the program's data pointer.
 - PORT: the save is also written when the game is left from its menus, once the main menu has been up. GAME: 0x114E0 bytes at 0x2FC050, first word the
   size, last word the sum of all words before it. Never during a race.
 - PORT: work for the game's thread from another thread runs in the menu's next frame, in order.
-- DEAD: the port's own option pages, profiles, letter grid on them, master volume row, back and delete hints, controller pictures, language question.
 
 ## 5. Texts, languages, button icons
 - GAME: a language's table (chunk + 8): language +72, hashes +76, ids +80, pool size +84, hash table +88, id table +92, pool +96; table entries are
   {key, offset into the pool}; both tables lead to the same offset. The characters 0x80..0x8D are button icons.
-- DEAD: the files `data/lang/<NAME>.txt`, and with them languages of a player's own. DESIGN: the port's few words are in `games/hp2/texts.cpp`, in our words.
+- DESIGN: the port's few words are in `games/hp2/texts.cpp`, in our words.
 - PORT: English texts that speak of a memory card or a PS2 controller are worded for a Mac. The title's line says which button to press.
 - GAME: icons are glyphs of the font BUTTONSOUT (128 x 256, 4 bits, laid out as a 32-bit upload); glyph record: x +4, y +8, w +12, h +16, advance +20;
   icon number n is drawn by character n of the 30 characters at 0x2F09C0.
@@ -86,8 +84,6 @@ All addresses are of SLUS-20362. `gp` is the program's data pointer.
   The disc's fourth demo at timer 1328074 needs the gap C35C400B, 451EFE57 for the block at -211.068, 2533.61.
 - PORT: a demo that played out goes back to the main menu (0x2FC1D0: 1 becomes 2 when the flow changes to 7).
 - Kept for tests: HP2_DEMOREPLAY, HP2_REPLAYNOWAIT, HP2_DEMOQUIT, HP2_DIAG's replay lines that `tools/demo_check.sh` reads, HP2_SHOTSTEPS.
-- DEAD: heap log, memory pokes and dumps, checksum log, cycle counts, speech log, HP2_QUIETCORE, HP2_WATCH, HP2_RAWSTEP and the other "as it was" switches.
 
 ## Proof
-Old `hp2.ini` files read the same and come back the same (test); five demos, 0 differ; pictures of the main menu, options, pause menu, title, names and a
-race with keyboard and gamepad icons against the version before; the save written on leaving is byte-identical; language files give the same table.
+`hp2.ini` files of 0.2.0 read the same and come back the same (`games/hp2/tests/settings_0.2.ini`); five demos, 0 differ.

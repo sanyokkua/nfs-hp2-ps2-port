@@ -403,6 +403,9 @@ void set_lang(int c)
 
 int get_debug() { return settings.debug_menu ? 1 : 0; }
 void set_debug(int c) { settings.debug_menu = c; save(); }
+const char *const k_reset[] = {"Caught (PS2)", "Police near"};
+int get_reset() { return settings.reset_near_police; }
+void set_reset(int c) { settings.reset_near_police = c; save(); }
 
 template <int Section> int get_cheats() { return cheats_on(Section) ? 1 : 0; }
 template <int Section> void set_cheats(int c)
@@ -536,6 +539,8 @@ void build()
 
     row(OV_TWEAKS, "Debug Menu", {"The developers' own Debug item in the pause menu.", "The pause menu of the next race.",
         "It was not made for players: a wrong choice there can break the race."}, CHOICES(k_onoff), 0, get_debug, set_debug);
+    row(OV_TWEAKS, "Reset in a Chase", {"When a car that is put back on the road during a chase is caught: always, as on the PS2, or only with a police car near.",
+        "The next reset in a chase.", "Police near makes it easier to get away than on the PS2."}, CHOICES(k_reset), 0, get_reset, set_reset);
     g_group = "Cheats";
     row(OV_TWEAKS, "Cars", {"Opens the cars that a code opens.", "The car lists, once you have been in the menus.", "Takes away the fun of winning them."},
         CHOICES(k_onoff), 0, get_cheats<1>, set_cheats<1>);
